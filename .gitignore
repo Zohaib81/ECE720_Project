@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# RTL sim / Verilator / cocotb
+obj_dir/
+sim_build/
+*.vcd
+*.fst
+results.xml
+dump.vcd
+
+# OS / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Safety net: NEVER commit internal planning docs (they live outside this repo,
+# but ignore them here too in case anyone copies one in by mistake).
+*INTERNAL*
+*WORKORDERS*
+NPE_REPO_MANUAL*
