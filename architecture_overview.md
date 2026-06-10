@@ -48,7 +48,24 @@ Transfers final results from the NVU scratchpad memory (NMEM) to external memory
 > The MRU, MWU, MMU, and NVU are pipelined to hide off-chip memory latency and allow maximum concurrency between units, ensuring the accelerator is not stalled waiting on external memory transactions.
 
 ## 2. Software golden model (akhatgar)
-TODO.
+A bit-accurate software model of NPE, written in Python, serving two purposes: a **functional reference** — the "golden" output every RTL module is verified against — and a **performance estimate** — cycle counts for architectural exploration before the RTL exists. It mirrors the hardware's numerics exactly, so its output is precisely what the RTL must reproduce.
+
+**a) Parameters & fixed-point core**
+A single `sw/sim/config.py` holds every architectural constant (PE/MAC counts, vector width, BERT dimensions, data widths), mirrored by `rtl/common/npe_pkg.sv`. `sw/sim/fixed_point.py` implements the scaled-integer arithmetic the hardware uses — quantize, requantize (round + saturate), and saturation — encoding the convention that the MMU emits 16-bit results while nonlinear intermediates widen to 32/64-bit (§4.1.3, §5.4).
+
+**b) PWL approximation**
+`sw/sim/pwl.py` generates the non-uniform piecewise-linear coefficient tables for GELU, the exponential (softmax), and the reciprocal square root (layer normalization), and evaluates them with the three-step interpolation of Algorithm 1. The same knot/nodal tables are exported for the RTL PWL unit to load, so software and hardware approximate each function identically (§4.2).
+
+**c) Reference encoder**
+An FP32 BERT-Base encoder reference (the accuracy baseline) and a fixed-point version built from the components above, which together produce the golden intermediate tensors (Q/K/V, attention scores, per-layer normalization outputs) following the operation order of the paper's Table 1.
+
+**d) Instruction set & compiler**
+The ISA (documented in `sw/docs/isa_spec.md`) is mirrored in code by `sw/compiler/isa.py` — the coarse-grained opcodes (MATMUL, SOFTMAX, LAYERNORM, GELU, LOAD, STORE) and the 256-bit instruction encoding. The compiler lowers the encoder computation into this instruction stream, which both the software model executes and the RTL's ICU consumes.
+
+**e) Performance model**
+An analytical cycle model that estimates MMU and NVU cycle counts from matrix dimensions and per-function throughput, used to reproduce the paper's throughput/inference-time figures and to cross-check the RTL's measured cycle counts.
+
+> The functional model is the reference everything is graded against; the verification harness loads its golden tensors and compares RTL outputs within the fixed-point / approximation error bound.
 
 ## 3. MMU + memory fabric (j782yang)
 TODO.
