@@ -149,3 +149,17 @@ Throughout the term, sean.hua additionally coordinates weekly progress tracking,
 ## 6. Risks & Contingencies
 
 The full 2,048-multiplier MMU is large for RTL simulation; the PE count is parameterized so it can be scaled down for simulation while the software model retains the paper’s configuration for results comparison. Softmax has the highest throughput requirement (Table 2) but accounts for a small fraction of total cycles, and we relax it through overlap with independent matrix multiplies (§7.2.1); residual overhead is acceptable. If end-to-end bring-up runs late, the primary deliverable remains a single encoder at sequence length 64/128 rather than the full 12-encoder loop. Module interfaces use latency-insensitive handshakes and are verified against the software golden model from Week 2, allowing modules to be developed and tested independently before integration.
+
+-----
+
+## 7. Weekly Revision Log
+
+This plan is a living guideline, reviewed and refined at the end of each week. The entries below record status against the milestones above and any refinements; they do not alter the original milestone table.
+
+**Week 1 (Jun 7) — done.** Repository organized into the prescribed `rtl/` / `sw/` / `testing/` / `reports/` structure; CI, `.gitignore`, and `CODEOWNERS` in place. ISA v1 specified (`sw/docs/isa_spec.md`). System-architecture overview drafted. Each member established their area on a branch — foundation stubs, the MMU/memory specification, NVU core stubs, and the verification harness with first cocotb tests.
+
+**Week 2 (Jun 14) — in progress.**
+- *Software (akhatgar):* the fixed-point core (quantize/requantize/saturate), non-uniform PWL coefficient generation for GELU/exp/rsqrt, the global parameter set, and the Python ISA mirror have landed and are unit-tested (13 tests passing); the software-model section of the architecture overview is written.
+- *Refinement — area/frequency estimates added to scope.* Per project goal #4, we will obtain **FPGA/ASIC area-resource and operating-frequency estimates** through synthesis (Vivado/Quartus/VTR or OpenROAD); physical-board deployment remains out of scope. This supplements the earlier "simulation-only" framing, which referred specifically to deployment.
+- *Refinement — branch integration.* Week-1 work currently lives on per-member branches; merging the shared RTL foundation (`npe_pkg.sv`, `handshake_if.sv`, the interface contract) into `master` early this week is a prerequisite for parallel RTL development and is the immediate coordination priority.
+- *Next:* RTL foundation merged and skeletons linting in CI; MAC/PE and the first NVU compute blocks (ALU, reduction, multiply, shift) implemented and unit-tested against the golden model; fixed-point BERT-Base reference begun.
