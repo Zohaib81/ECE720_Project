@@ -13,15 +13,15 @@ stages: [lint, unit, integration]
 lint:
   stage: lint
   script:
-    - bash scripts/run_lint.sh
+    - bash testing/scripts/run_lint.sh
 
 unit:
   stage: unit
   script:
-    - bash scripts/run_unit.sh
+    - bash testing/scripts/run_unit.sh
 
 integration:
   stage: integration
   script:
-    - bash scripts/run_e2e.sh
+    - bash testing/scripts/run_e2e.sh
   allow_failure: true   # flip to false once integration tests exist
