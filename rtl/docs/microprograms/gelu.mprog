@@ -1,0 +1,11 @@
+# =====================================================================
+# File:        microprograms/gelu.mprog
+# Owner:       akhatgar
+# Purpose:     gelu microprogram (step sequence)
+# Depends on:  docs/microprog_spec.md
+# Integration: executed by rtl/nvu/mpc.sv
+# Tested by:   via per-function integration test
+# Tools:       -
+# =====================================================================
+
+# TODO(akhatgar): gelu as VCU/SCU micro-ops; derive from paper section 3.3.1 / Eqn 2.

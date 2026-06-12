@@ -1,0 +1,45 @@
+# =====================================================================
+# File:        CODEOWNERS
+# Owner:       zsaghir
+# Purpose:     path -> owner mapping (GitLab review routing)
+# Depends on:  -
+# Integration: -
+# Tested by:   -
+# Tools:       -
+# =====================================================================
+
+# Each path is owned (and reviewed) by the listed member.
+/sim/                       @akhatgar
+/compiler/                  @akhatgar
+/requirements.txt           @akhatgar
+/microprograms/             @akhatgar @zsaghir
+
+/rtl/common/                @zsaghir
+/rtl/nvu/nvu_top.sv         @zsaghir
+/rtl/nvu/mpc.sv             @zsaghir
+/rtl/nvu/vrf.sv             @zsaghir
+/rtl/nvu/vcu.sv             @zsaghir
+/rtl/nvu/pwl_unit.sv        @zsaghir
+/rtl/top/                   @zsaghir
+
+/rtl/nvu/vcu_alu.sv         @sean.hua
+/rtl/nvu/vcu_mult.sv        @sean.hua
+/rtl/nvu/vcu_shift.sv       @sean.hua
+/rtl/nvu/vcu_reduce.sv      @sean.hua
+/rtl/nvu/vcu_permute.sv     @sean.hua
+/rtl/nvu/scu.sv             @sean.hua
+/rtl/nvu/srf.sv             @sean.hua
+/rtl/nvu/lsu.sv             @sean.hua
+/verif/e2e/                 @sean.hua
+
+/rtl/mmu/                   @j782yang
+/rtl/mem/                   @j782yang
+
+/verif/                     @guneet.matharu
+
+# Shared contracts — both/all listed owners review
+/docs/interfaces.md         @zsaghir
+/docs/isa_spec.md           @akhatgar @j782yang @zsaghir
+/docs/golden_format.md      @akhatgar @guneet.matharu
+/docs/microprog_spec.md     @zsaghir @akhatgar
+/docs/progress_log.md       @sean.hua
