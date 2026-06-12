@@ -26,6 +26,7 @@ class Op(IntEnum):
     SOFTMAX   = 0x21
     LAYERNORM = 0x22
     VADD      = 0x23
+    COPY      = 0x24
     HALT      = 0x3F
 
 
