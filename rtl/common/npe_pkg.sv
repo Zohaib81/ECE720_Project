@@ -25,6 +25,7 @@ package npe_pkg;
 // NVU
   localparam int VRWIDTH      = 512; // Vector Lane Width
   localparam int NUM_VREGS    = 32; // Vector Registers
+  localparam int ADDRWIDTH    = $clog2(NUM_VREGS); // Address Width of Vector Register
   localparam int NVU_DISPATCH = 5; // Max Micro-Ops Dispatched Per Cycle by Microprogram Controller (MPC)
   
 // PWL Approximation
