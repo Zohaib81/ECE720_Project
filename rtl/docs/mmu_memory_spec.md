@@ -144,6 +144,99 @@ simulation path.
 - Owns MMU-level backpressure: when MMEM cannot accept a write, the pipeline
   must stall without dropping accumulated results.
 
+## Week 2 Constraints
+
+This section records the j782yang-owned contract for the Week 2 MMU deliverables:
+the compute primitives (`mac.sv`, `adder_tree.sv`, `pe.sv`) and the provisional
+MMU wrapper (`mmu_top.sv`).
+
+The compute primitives import the shared `npe_pkg.sv` for their datatypes and
+sizes, so they stay bit-exact against the software MMU model and do not hardcode
+widths. `mmu_top.sv` is still a provisional skeleton with explicit `valid/ready`
+ports and local parameters until `handshake_if.sv` and `rtl/docs/interfaces.md`
+are frozen; its ports and the status payload below should be reconciled with the
+shared contract at that point.
+
+### Datapath types and sizes
+
+The primitives take these from `npe_pkg.sv` (not local parameters):
+
+- `MACS_PER_PE` is 16: one PE consumes a 16-element dot-product chunk per cycle.
+- `ELEM_W` is 16: activation/weight operand width (Q8.8). The MAC product is
+  `2*ELEM_W` wide (Q16.16).
+- `ACC_W` is 48: the PE/MAC accumulator width (Q16.16 data), wide enough that
+  K-chunk accumulation cannot overflow before quantization.
+
+`mmu_top.sv` additionally uses, as local parameters until `npe_pkg.sv` is frozen:
+`NUM_PE` (128, paper config; reducible for simulation), `MMEM_WIDTH` (16, since
+MMU results land in MMEM as 16-bit fixed point), `ADDR_WIDTH` (30, per
+`sw/docs/isa_spec.md`), and `INST_WIDTH` (256, the 8 x 32-bit ISA word).
+
+### MAC constraints
+
+- 16-bit signed two's-complement operands in v1. The paper's 8-bit packed-DSP
+  mode (two 8-bit multiplies per slice) is a later parameter extension; the
+  interface already carries full-width operands.
+- `prod` is the combinational product `a*b` (width `2*ELEM_W`, Q16.16). It is
+  exposed so the PE can feed the adder tree directly.
+- `acc` is a registered running sum (`ACC_W`): `clr` zeroes it to start a new
+  dot product, `en` adds `prod` on that cycle. The PE does not use the MAC's own
+  `acc` (it accumulates after the tree); `acc` exists for the standalone
+  `test_mac` unit test.
+
+### Adder tree constraints
+
+- Combinational and balanced, built as explicit `$clog2(N)` reduction stages.
+- Reduces `N` signed inputs (`vin[N]`) into one signed `sum`.
+- The output width grows by `$clog2(N)` over the input width
+  (`OW = IW + $clog2(N)`) so the reduction cannot overflow. No rounding or
+  saturation here; those belong to the MMU quantization stage.
+
+### PE constraints
+
+- One PE = `K = MACS_PER_PE` MAC products -> adder tree -> K-chunk accumulator.
+- Each `en` cycle consumes one 16-element chunk (`a[K]`, `b[K]`) and accumulates
+  `acc += sum_i a[i]*b[i]` in the `ACC_W` accumulator.
+- `clr`, asserted with the first chunk of an output element, starts a new
+  accumulation.
+- The MAC instances are used only for their combinational `prod` outputs; the
+  per-PE accumulation lives in `pe.sv`, not in the MACs.
+- The PE output is a partial sum over the chunks it is fed. Assembling the full
+  matmul (the row / column-block / K-tile loop nest and the quantization stage)
+  is a Week 3 `mmu_pipeline.sv` responsibility.
+
+### MMU top provisional interface
+
+Until `handshake_if.sv` is finalized, `mmu_top.sv` uses explicit
+`valid/ready/data/addr/last` ports for the following boundaries:
+
+- ICU to MMU command: `cmd_*`.
+- MIB to MMU input beat: `mib_*`.
+- MMU to MMEM write beat: `mmem_*`.
+- MMU completion/status: `done_*`.
+
+The command data is interpreted according to `sw/docs/isa_spec.md`, with W0 in
+`cmd_data_i[31:0]`, W1 in `cmd_data_i[63:32]`, and so on. If the assembler or
+ICU chooses the opposite word order, ICU/MMU decode must be updated together.
+
+For Week 2, `mmu_top.sv` only checks that the command opcode is `MATMUL` and
+that `dst.mem == MMEM`. Invalid commands complete with `error_o` and no MMEM
+write. A valid command waits for one MIB beat, forwards the low `MMEM_WIDTH`
+bits as placeholder write data, and holds the MMEM write valid until
+`mmem_ready_i`.
+
+The draft `done_data_o` status format is:
+
+- bit 18: command error.
+- bit 17: command parity, for debug only.
+- bit 16: MIB beat parity, for debug only.
+- bits 15:10: opcode.
+- bits 9:8: dtype.
+- bits 7:0: flags.
+
+This status format is provisional and should move to `interfaces.md` if other
+blocks consume it.
+
 ## Memory and Control Fabric Plan
 
 `mru.sv`
