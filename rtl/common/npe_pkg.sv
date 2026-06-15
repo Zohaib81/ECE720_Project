@@ -21,6 +21,8 @@ package npe_pkg;
   localparam int NUM_PE_SIM  = 8; // Smaller sample for faster simulation in RTL
   localparam int MACS_PER_PE = 16; // Number of Multiply and Accumulate Units (MACs) Per PE
   localparam int NUM_MULT    = NUM_PE * MACS_PER_PE; // Total number of multiplications
+  localparam int ELEM_W      = 16;
+  localparam int ACC_W       = 48;
 
 // NVU
   localparam int VRWIDTH      = 512; // Vector Lane Width
@@ -75,6 +77,9 @@ package npe_pkg;
       DTYPE_INT64: return 64;
     endcase
   endfunction
+
+  localparam int SREG_W    = 64; // Scalar Register Width (support 64-bit operations)
+  localparam int NUM_SREGS = 32; // Number of Scalar Registers (Matching VRF)
 
 //=============================
 // Defining Instruction Format

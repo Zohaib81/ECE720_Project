@@ -8,4 +8,16 @@
 // Tools:       verilator
 // =====================================================================
 
-// TODO(zsaghir): define the valid/ready interface (data, valid, ready, addr, last).
+interface handshake_if # (
+  parameter int DATA_WIDTH = 512;
+)(
+  input logic clk,
+  input logic rst_n
+);
+  logic [DATA_WIDTH-1:0] data;
+  logic                  valid;
+  logic                  ready;
+ 
+  modport producer (output data, output valid, input ready, input clk, rst_n);
+  modport consumer (input  data, input  valid, output ready, input clk, rst_n);
+endinterface
