@@ -129,6 +129,7 @@ on-chip buffer or our EXT model. Dims are full 32-bit so FFN's K=3072 etc. never
 | `0x21` | `SOFTMAX`   | NVU | `dst[M×N] = softmax(src0[M×N])` row-wise over N |
 | `0x22` | `LAYERNORM` | NVU | `dst[M×N] = layernorm(src0 (+src1)) · γ + β` row-wise over N |
 | `0x23` | `VADD`      | NVU | `dst[M×N] = src0[M×N] + src1[M×N]` (standalone residual) |
+| `0x24` | `COPY`      | NVU | `dst[M×N] = src0[M×N]` — lossless MMEM→MIB staging (Fig 3: "NVU deposits results to the MIB"); added in v1.1 to route matmul outputs back to matmul inputs |
 | `0x3F` | `HALT`      | ICU | end of program |
 
 ### 3.1 `LOAD` / `STORE`
@@ -149,7 +150,7 @@ on-chip buffer or our EXT model. Dims are full 32-bit so FFN's K=3072 etc. never
 These read from `MMEM` (16-bit MMU output) and write to `MIB` (feeding the next matmul) or
 `NMEM` (held for a later residual). The MPC turns each into a microprogram (`rtl/docs/microprog_spec.md`):
 - `GELU` (eq. 1–2): one pass through the PWL unit (knots = `gelu` table from `sw/sim/pwl.py`).
-- `SOFTMAX` (eq. 6): PWL `exp` → row-sum reduce (INT32) → divide. Row length = `dim_N`.
+- `SOFTMAX` (eq. 6): PWL `exp` → row-sum reduce (INT32) → divide. Row length = `dim_N`. `src1` names an NMEM **scratch tile** (same shape) for the exp staging pass — the NVU cannot read MIB back (Fig 3), so intermediates stage through NMEM.
 - `LAYERNORM` (eq. 3–5): row mean → variance (INT32/64) → PWL `rsqrt` → normalize → `·γ+β`.
   `γ,β` vectors (length N) live at `imm` (`param_addr`); if `RESIDUAL_EN`, add `src1` first.
 - `VADD`: plain element-wise add (used when a residual is *not* fused into a LAYERNORM).

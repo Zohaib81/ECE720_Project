@@ -1,0 +1,11 @@
+# =====================================================================
+# File:        microprograms/layernorm.mprog
+# Owner:       akhatgar
+# Purpose:     layernorm microprogram (step sequence)
+# Depends on:  docs/microprog_spec.md
+# Integration: executed by rtl/nvu/mpc.sv
+# Tested by:   via per-function integration test
+# Tools:       -
+# =====================================================================
+
+# TODO(akhatgar): layernorm as VCU/SCU micro-ops; derive from paper section 3.3.2 / Eqns 3-5.
