@@ -37,9 +37,9 @@ async def test_vcu_shift(dut):
     dut.rst_n.value = 0
     dut.in_valid.value = 0
     dut.op.value = 0
-    dut.amt.value = 0
+    dut.shamt.value = 0
     for i in range(LANES):
-        dut.a[i].value = 0
+        dut.vin[i].value = 0
     for _ in range(3):
         await RisingEdge(dut.clk)
     dut.rst_n.value = 1
@@ -50,9 +50,9 @@ async def test_vcu_shift(dut):
         for amt in range(0, W):                    # 0 .. W-1
             A = [rng.randint(-(1 << (W - 1)), (1 << (W - 1)) - 1) for _ in range(LANES)]
             for i in range(LANES):
-                dut.a[i].value = A[i]
+                dut.vin[i].value = A[i]
             dut.op.value = op
-            dut.amt.value = amt
+            dut.shamt.value = amt
             dut.in_valid.value = 1
             await RisingEdge(dut.clk)
             await Timer(1, units="ns")
@@ -60,6 +60,6 @@ async def test_vcu_shift(dut):
             for i in range(LANES):
                 got = dut.y[i].value.signed_integer
                 exp = golden(op, A[i], amt)
-                assert got == exp, f"op={op} amt={amt} lane {i}: got {got}, exp {exp} (a={A[i]})"
+                assert got == exp, f"op={op} shamt={amt} lane {i}: got {got}, exp {exp} (vin={A[i]})"
 
     dut._log.info("vcu_shift: SHL and ASHR match golden across all shift amounts")
