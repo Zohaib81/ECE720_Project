@@ -72,31 +72,36 @@ Done:
 
 Still going:
 - zsaghir:
-  - Developing the microprogram controller mpc.sv
+  - Developing the microprogram controller `mpc.sv`.
+  - Reviewing `rtl/docs/mmu_memory_spec.md` and syncing shared interface/package assumptions.
+  - Adding/finalizing MMU width parameters such as `ELEM_W` and `ACC_W` in `npe_pkg.sv`.
+  - Finishing `handshake_if.sv`.
 - akhatgar:
-  - bert_ref.py / bert_ref_fixed.py (FP32 + fixed-point BERT encoder reference).
-  - Drafting reports/progress_1.md for Fri Jun 19.
+  - `bert_ref.py` / `bert_ref_fixed.py` FP32 + fixed-point BERT encoder reference.
+  - Drafting `reports/progress_1.md` for Fri Jun 19.
 - guneet.matharu:
-  - Preparing additional verification infrastructure for Week 3 integration
+  - Preparing additional verification infrastructure for Week 3 integration.
+  - `test_mac.py` still needs to be developed after the latest MAC branch/interface assumptions are clarified.
 - j782yang:
   - Reconciling provisional MMU interfaces with:
-    - npe_pkg.sv
-    - future handshake_if.sv
-    - future interfaces.md
+    - `npe_pkg.sv`
+    - `handshake_if.sv`
+    - `interfaces.md`
   - Confirming:
     - fixed-point fractional-bit format
-    - instruction ordering
+    - instruction word order
+  - Waiting for shared MMU parameter/interface names to be finalized against Nola's documented assumptions in `rtl/docs/mmu_memory_spec.md`.
 - sean.hua:
   - Reviewing integration assumptions against:
-    - npe_pkg.sv
-    - future interfaces.md
-    - future vcu.sv integration
+    - `npe_pkg.sv`
+    - `interfaces.md`
+    - future `vcu.sv` integration
+  - Updating NVU modules to use package-based defaults where possible.
 
 Stuck:
 - j782yang:
-  - mac.sv / pe.sv currently do not compile against the repo npe_pkg.sv because finalized ELEM_W and ACC_W naming/interface definitions are not frozen yet
-- guneet.matharu:
-  - test_mac.py blocked because MAC interface is not finalized yet
+  - `mac.sv` / `pe.sv` currently do not compile against the repo `npe_pkg.sv` because shared MMU width parameters such as `ELEM_W` and `ACC_W` are not yet added/finalized.
+
 
 ## Week 1
 Done: 
