@@ -27,12 +27,9 @@ module vcu_reduce #(
 ) (
     input logic clk,
     input logic rst_n,
-
     input logic in_valid,
     input logic op, // 0 = SUM, 1 = MAX
-
     input logic signed [W-1:0] vin [LANES], // input vector
-
     output logic signed [OW-1:0] out, // scalar value output
     output logic out_valid // valid output (1-cycle latency)
 );
