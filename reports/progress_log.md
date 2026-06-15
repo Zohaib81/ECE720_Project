@@ -11,6 +11,92 @@ Tools: -
 # Progress Log
 
 Short weekly notes, newest on top. Detailed task state lives in GitLab issues/board.
+## Week 2
+Done:
+- zsaghir:
+  - Completed npe_pkg.sv (includes shared parameters, ISA definitions), mirrored config.py and isa_spec.md
+  - Completed vector register file `vrf.sv`
+- akhatgar:
+  - Bumped the ISA to v1.1 — added the COPY opcode (lossless MMEM→MIB staging, so matmul outputs can route back to matmul inputs) and a softmax scratch-tile note; updated both isa_spec.md and compiler/isa.py.
+  - Implemented fixed-point PWL evaluation (sw/sim/pwl_fixed.py) and the knot-table generator (gen_knot_tables.py); generated gelu.hex, exp.hex, rsqrt.hex — these are the tables the RTL pwl_unit.sv loads via $readmemh.
+  - Wrote the MMU and NVU functional golden models (mmu_model.py, nvu_model.py) — the per-op references the unit tests compare RTL against — plus test_models.py.
+  - Wrote the analytical performance/cycle model (perf_model.py) with test_perf_model.py, anchored to the paper's throughput tables.
+  - Added the golden-vector file-format spec (sw/docs/golden_format.md).
+  - All 44 software tests passing.
+  - Merged the six outstanding branches into master (Zobe's npe_pkg.sv/handshake_if.sv + CI/CODEOWNERS, Nola's MMU spec + stubs, Sean's implemented VCU blocks, Guneet's test harness) — no conflicts; everyone's commits now show on master.
+  - Fixed the CI pipeline paths (scripts/ → testing/scripts/) so the pipeline can actually run.
+- guneet.matharu:
+  - Implemented cocotb testbenches:
+    - test_vcu_mult.py
+    - test_vcu_shift.py
+- Updated testing/unit/Makefile
+  - added:
+    - TEST=mult
+    - TEST=shift
+  - fixed Verilator build conflicts
+  - fixed RTL path portability issue
+- Fixed test_vcu_shift.py RTL interface mismatch:
+  - amt → shamt
+  - a → vin
+- Verified all current NVU RTL implementations pass:
+  - vcu_alu
+  - vcu_reduce
+  - vcu_mult
+  - vcu_shift
+- j782yang:
+  - Completed the MMU compute primitives
+    - `mac.sv`
+    - `adder_tree.sv`
+    - `pe.sv`
+  - Wrote provisional mmu_top.sv:
+    - valid/ready skeleton
+    - cmd / mib / mmem / done boundaries
+    - MATMUL + dst==MMEM checking
+    - debug status payload
+  - Updated rtl/docs/mmu_memory_spec.md:
+    - added a "Week 2 Constraints" section that records:
+      - provisional interfaces
+      - datapath width assumptions
+      - instruction ordering
+      - fixed-point assumptions
+  - Verilator lint status:
+    - adder_tree.sv clean
+    - mmu_top.sv clean
+    - mac.sv / pe.sv compile only against local provisional package definitions
+- sean.hua:
+  - Implemented the following NVU sub-blocks: 
+    - `vcu_alu.sv`
+    - `vcu_reduce.sv`
+    - `vcu_mult.sv`
+    - `vcu_shift.sv`
+
+Still going:
+- zsaghir:
+  - Developing the microprogram controller mpc.sv
+- akhatgar:
+  - bert_ref.py / bert_ref_fixed.py (FP32 + fixed-point BERT encoder reference).
+  - Drafting reports/progress_1.md for Fri Jun 19.
+- guneet.matharu:
+  - Preparing additional verification infrastructure for Week 3 integration
+- j782yang:
+  - Reconciling provisional MMU interfaces with:
+    - npe_pkg.sv
+    - future handshake_if.sv
+    - future interfaces.md
+  - Confirming:
+    - fixed-point fractional-bit format
+    - instruction ordering
+- sean.hua:
+  - Reviewing integration assumptions against:
+    - npe_pkg.sv
+    - future interfaces.md
+    - future vcu.sv integration
+
+Stuck:
+- j782yang:
+  - mac.sv / pe.sv currently do not compile against the repo npe_pkg.sv because finalized ELEM_W and ACC_W naming/interface definitions are not frozen yet
+- guneet.matharu:
+  - test_mac.py blocked because MAC interface is not finalized yet
 
 ## Week 1
 Done: 
