@@ -20,9 +20,11 @@
 // - Replace local opcodes/params with npe_pkg.sv once finalized
 // - Confirm output width and signedness with interface/testbench
 
-module vcu_reduce #(
-    parameter int LANES = 8,
-    parameter int W = 16,
+module vcu_reduce 
+    import npe_pkg::*;
+#(
+    parameter int W = MMEM_WIDTH,
+    parameter int LANES = VRWIDTH / W,
     parameter int OW = W + $clog2(LANES) // extra output bits to prevent overflow from SUM
 ) (
     input logic clk,

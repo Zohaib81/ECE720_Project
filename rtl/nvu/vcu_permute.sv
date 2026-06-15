@@ -18,9 +18,11 @@
 // This block does not load/store memory. Strided/indexed memory access belongs in the LSU. 
 // This block only permutes lanes already inside the VCU datapath.
 
-module vcu_permute #(
-    parameter int LANES = 8,
-    parameter int W = 16
+module vcu_permute 
+    import npe_pkg::*;
+#(
+    parameter int W = MMEM_WIDTH,
+    parameter int LANES = VRWIDTH / W    
 ) (
     input logic clk,
     input logic rst_n,

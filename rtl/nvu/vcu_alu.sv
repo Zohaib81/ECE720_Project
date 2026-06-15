@@ -22,9 +22,11 @@
 // - Confirm signedness and compare output format with testbench/interface
 // - Extend to multi-precision support once shared package/interface is finalized
 
-module vcu_alu #(
-    parameter int LANES = 8,
-    parameter int W = 16
+module vcu_alu 
+    import npe_pkg::*;
+#(
+    parameter int W = MMEM_WIDTH,
+    parameter int LANES = VRWIDTH / W;
 ) (
     input logic clk,
     input logic rst_n,

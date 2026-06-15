@@ -16,10 +16,12 @@
 // - 1-cycle registered output
 // - synchronous active-low reset
 
-module vcu_mult #(
-    parameter int LANES = 8,
-    parameter int W = 16, // input width
-    parameter int OUT_W = 2*W // output width (multiplication result needs 2*W bits to prevent overflow)
+module vcu_mult 
+    import npe_pkg::*;
+#(
+    parameter int W = MMEM_WIDTH, // input width
+    parameter int LANES = VRWIDTH / W,
+    parameter int OUT_W = 2 * W // output width (multiplication result needs 2*W bits to prevent overflow)
 ) (
     input logic clk,
     input logic rst_n,
