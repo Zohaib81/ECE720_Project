@@ -22,7 +22,7 @@ module vcu_shift
     import npe_pkg::*;
 #(
     parameter int W = MMEM_WIDTH,
-    parameter int LANES = VRWIDTH / W,
+    parameter int LANES = VRWIDTH / W
 ) (
     input logic clk,
     input logic rst_n,
