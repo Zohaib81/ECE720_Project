@@ -22,13 +22,13 @@
 //       starting from the MSB (bit 23) --> 24 cycles
 //
 //   SMUL:
-//       out = sat32(round_half_up((a * b) / 2^shamt))
+//       out = sat_scalar(round_half_up((a * b) / 2^shamt))
 //
 //       Performs fixed-point scalar multiplication using:
-//         - 64-bit intermediate multiply
+//         - full-width intermediate multiply
 //         - round-half-up scaling
 //         - arithmetic right shift
-//         - signed 32-bit saturation
+//         - saturation into signed SREG_W range
 //
 //   SADD:
 //       out = a + b
@@ -40,18 +40,18 @@
 
 module scu 
     import npe_pkg::*;
-#(  
-    // npe_pkg will override SREG_W when it is added
-    parameter int SREG_W = 32
+#(
+    parameter int SCALAR_W = SREG_W,
+    parameter int PROD_W = 2 * SCALAR_W
 )(
     input logic clk,
     input logic rst_n,
     input logic start,
     input logic [1:0] op, // 0=SDIV 1=SMUL 2=SADD
-    input logic signed [SREG_W-1:0] a,
-    input logic signed [SREG_W-1:0] b, 
+    input logic signed [SCALAR_W-1:0] a,
+    input logic signed [SCALAR_W-1:0] b, 
     input logic [5:0] shamt,
-    output logic signed [SREG_W-1:0] out,
+    output logic signed [SCALAR_W-1:0] out,
     output logic busy,
     output logic done // 1-cycle pulse
 );
@@ -63,54 +63,59 @@ module scu
 
     // Divider state (numerator is fixed: 1 << 23)
     logic [4:0] bit_cnt; // Current quotient bit being generated
-    logic [31:0] rem; // Current remainder register
+    logic [SCALAR_W-1:0] rem; // Current remainder register
     logic [23:0] quo; // Current quotient register
     logic dividing; // Divider active flag
 
-
-    // Divider next-state combinational signals
-    logic [31:0] r_comb; // Shifted remainder candidate for current cycle
+    // Divider combinational next-state  signals
+    logic [SCALAR_W-1:0] r_comb; // Shifted remainder candidate for current cycle
     logic qb_comb; // Quotient bit generated this cycle
     logic [23:0] quo_comb; // Updated quotient with newly generated bit
 
+    // SMUL datapath signals
+    logic signed [PROD_W-1:0] prod; // Full-precision multiply result (32-bit * 32-bit --> 64-bit product)
+    logic signed [PROD_W-1:0] rounded; // Rounded/scaled result before saturation/truncation
+    logic signed [SCALAR_W-1:0] smul_sat;
+
     // Helper function:
-    // Saturates a signed value into signed 32-bit range.
+    // Saturate a PROD_W bit value into signed SCALAR_W range.
     // Prevents wraparound overflow during fixed-point SMUL.
-    function automatic logic signed [31:0] sat32(
-        input logic signed [63:0] x
+    function automatic logic signed [SCALAR_W-1:0] sat_scalar(
+        input logic signed [PROD_W-1:0] x
     );
-        logic signed [63:0] max_val; 
-        logic signed [63:0] min_val; 
+        logic signed [PROD_W-1:0] max_val; 
+        logic signed [PROD_W-1:0] min_val; 
 
         begin
-            // Largest positive signed 32-bit value
-            max_val = 64'sh000000007fffffff;
+            // Largest positive signed SCALAR_W bit value sign-extended into PROD_W bits
+            max_val = {{(PROD_W-SCALAR_W){1'b0}}, 1'b0, {(SCALAR_W-1){1'b1}}};
 
-            // Most negative signed 32-bit value
-            min_val = 64'shffffffff80000000;
+            // Most negative signed SCALAR_W bit value sign-extended into PROD_W bits
+            min_val = {{(PROD_W-SCALAR_W){1'b1}}, 1'b1, {(SCALAR_W-1){1'b0}}};
 
             // Positive overflow
             if (x > max_val) begin
-                sat32 = max_val[31:0];
-            
+                // Set to largest positive signed SCALAR_W bit value
+                sat_scalar = {1'b0, {(SCALAR_W-1){1'b1}}};
+
             // Negative overflow
             end else if (x < min_val) begin
-                sat32 = min_val[31:0];
-            
+                // Set to most negative signed SCALAR_W bit value
+                sat_scalar = {1'b1, {(SCALAR_W-1){1'b0}}};
+
             // No overflow
             end else begin
-                sat32 = x[31:0];
+                // Pass-through
+                sat_scalar = x[SCALAR_W-1:0];
             end
         end
     endfunction
 
-    // SMUL datapath
-    // Computes: out = round_half_up((a * b) / 2^shamt)
-    logic signed [63:0] prod; // Full-precision multiply result (32-bit * 32-bit --> 64-bit product)
-    logic signed [63:0] rounded; // Rounded/scaled result before saturation/truncation
+    // SMUL combinational datapath
+    // Computes: out = sat_scalar(round_half_up((a * b) / 2^shamt))
     always_comb begin
-        // Full-precision multiply
-        prod = 64'(a) * 64'(b);
+        // Full-precision multiply: 64-bit * 64-bit --> 128-bit product
+        prod = $signed(a) * $signed(b);
 
         // No scaling shift
         if (shamt == 0) begin
@@ -118,10 +123,13 @@ module scu
         
         // Scaling shift with round-half-up
         end else begin
-            // (prod + (64'sd1 <<< (shamt - 1))) adds the rounding offset
+            // (prod + ({{(PROD_W-1){1'b0}}, 1'b1} <<< (shamt - 1))) adds the rounding offset
             // >>> shamt is scaling using arithmetic right shift
-            rounded = (prod + (64'sd1 <<< (shamt - 1))) >>> shamt;
+            rounded = (prod + ({{(PROD_W-1){1'b0}}, 1'b1} <<< (shamt - 1))) >>> shamt;
         end
+
+        // Saturate scaled result into scalar width
+        smul_sat = sat_scalar(rounded);
     end
 
     // SDIV combinational next-state logic
@@ -134,15 +142,13 @@ module scu
 
         // Shift remainder left and feed numerator bit. 
         // Since numerator is fixed (1 << 23), only the first numerator bit is 1 and the rest are 0.
-        r_comb = {rem[30:0], (bit_cnt == 5'd23) ? 1'b1 : 1'b0};
+        r_comb = {rem[SCALAR_W-2:0], (bit_cnt == 5'd23) ? 1'b1 : 1'b0};
 
         // Determine the next quotient bit
         // if current remainder >= divisor:
         //      quotient bit = 1
         // else:
         //      quotient bit = 0
-
-        // Checks if the divisor fits in the current remainder.
         qb_comb = (r_comb >= $unsigned(a));
 
         // Store the newly generated quotient bit
@@ -160,18 +166,21 @@ module scu
             rem <= '0;
             quo <= '0;
         end else begin
+
+            // done is a 1-cycle pulse
             done <= 1'b0;
 
-            // Start a new operation
+            // Start a new operation when idle
             if (start && !busy) begin
                 unique case (op)
                     OP_SDIV: begin
                         // Guard against invalid divisor
                         if (a <= 0) begin
                             // Saturate to max positive value
-                            out <= 32'sh7fffffff;
+                            out <= {1'b0, {(SCALAR_W-1){1'b1}}};
                             done <= 1'b1;
                             busy <= 1'b0;
+
                         end else begin
                             // Start divider
                             busy <= 1'b1;
@@ -186,7 +195,7 @@ module scu
                     end
 
                     OP_SMUL: begin
-                        out <= sat32(rounded);
+                        out <= smul_sat;
                         done <= 1'b1;
                         busy <= 1'b0;
                     end
@@ -197,6 +206,7 @@ module scu
                         busy <= 1'b0;
                     end
                     default: begin
+                        busy <= 1'b0;
                     end
                 endcase
             
@@ -220,8 +230,8 @@ module scu
                     busy <= 1'b0;
                     done <= 1'b1;
                     
-                    // Zero-extend 24-bit quotient into 32-bit output
-                    out <= {8'b0, quo_comb};
+                    // Zero-extend 24-bit quotient into SCALAR_W bits
+                    out <= {{(SCALAR_W-24){1'b0}}, quo_comb};
 
                 // Continue generating the next quotient bit
                 end else begin

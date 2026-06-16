@@ -28,11 +28,11 @@ module srf
 
     // Read port 0
     input logic [ADDR_W-1:0] raddr0,
-    output logic [REG_W-1:0] rdata0,
+    output logic signed [REG_W-1:0] rdata0,
     
     // Read port 1
     input logic [ADDR_W-1:0] raddr1,
-    output logic [REG_W-1:0] rdata1,
+    output logic signed [REG_W-1:0] rdata1,
 
     // Write port
     input logic wen,
@@ -52,8 +52,8 @@ module srf
     always_ff @(posedge clk) begin
         // Clear all scalar registers on reset
         if (!rst_n) begin
-            for (int i = 0; i < NREGS; r++) begin
-                regs[i] = '0;
+            for (int i = 0; i < NREGS; i++) begin
+                regs[i] <= '0;
             end
         // Write wdata into regs[waddr] when wen is high
         end else if (wen) begin
