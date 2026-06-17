@@ -31,7 +31,15 @@ package npe_pkg;
   localparam int NVU_DISPATCH = 5; // Max Micro-Ops Dispatched Per Cycle by Microprogram Controller (MPC)
   
 // PWL Approximation
+/*
+Each word is 16-bits (XXXX) 1-33, 34-66, 67-98
+word 0: stores # segments
+word 1 -> (PWL_MAX_SEGMENTS+1): kx[0,...,PWL_MAX_SEGMENTS] -> Each word stores knot sample 'x'
+word (PWL_MAX_SEGMENTS+2) -> (2*PWL_MAX_SEGMENTS+2): kv[0,...,PWL_MAX_SEGMENTS] -> Each word stores nodal value at knot 'x'
+word (2*PWL_MAX_SEGMENTS+3) -> (3*PWL_MAX_SEGMENTS+2): slope[0,...,PWL_MAX_SEGMENTS-1] -> Each word stores calculated slope between two segements
+*/
   localparam int PWL_MAX_SEGMENTS = 16; // Max Allowed Non-Uniform Sections Per Function
+  localparam int PWL_MEM_DEPTH = 3 * PWL_MAX_SEGMENTS + 3; // 3 x 32 + 3(1) = 99
   
   // Non-Linear Functions
   typedef enum logic [1:0] {
