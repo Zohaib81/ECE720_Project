@@ -1,0 +1,7 @@
+# Python dependencies for the NPE project.
+#   software model + tests : numpy, pytest
+#   RTL cocotb testbenches : cocotb (with an RTL simulator, e.g. Verilator)
+numpy>=1.24
+pytest>=7.0
+cocotb>=1.8
+# transformers + torch are added when sw/sim/bert_ref.py lands (week 4)
