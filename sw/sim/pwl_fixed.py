@@ -47,7 +47,9 @@ def build_table(kx_f, kv_f, max_segs=32):
     Float knots (from pwl.gen_knots) -> integer table dict:
       nseg, kx[int16 x max_segs], kv[int16 x max_segs], slope[int16 x max_segs]
     slope[i] = round( (kv[i+1]-kv[i]) * 256 / (kx[i+1]-kx[i]) )  on the Q8.8 codes.
-    Unused entries: kx sentinel +32767 so the priority encoder never picks them.
+    Capacity: max_segs knot slots -> up to (max_segs - 1) segments; the last
+    slope slot is padding. Unused kx entries are sentinel +32767 so the priority
+    encoder never picks them.
     """
     kxq = q(kx_f)
     kvq = q(kv_f)
@@ -55,12 +57,19 @@ def build_table(kx_f, kv_f, max_segs=32):
     keep = np.concatenate([[True], np.diff(kxq) > 0])
     kxq, kvq = kxq[keep], kvq[keep]
     nseg = len(kxq) - 1
-    assert 0 < nseg <= max_segs, f"{nseg} segments exceeds table capacity {max_segs}"
+    # N segments need N+1 knots. The table holds `max_segs` knot slots, so the
+    # usable capacity is max_segs-1 segments. Assert on the KNOT count (not the
+    # segment count) and fail loudly rather than silently dropping the last knot
+    # at the maximum segment count.
+    assert 0 < nseg + 1 <= max_segs, (
+        f"PWL needs {nseg + 1} knots but the table holds {max_segs} slots; "
+        f"reduce to <= {max_segs - 1} segments or grow the table format"
+    )
     slope = np.zeros(max_segs, dtype=np.int64)
     kx = np.full(max_segs, 32767, dtype=np.int64)
     kv = np.zeros(max_segs, dtype=np.int64)
-    kx[: nseg + 1 if nseg + 1 <= max_segs else max_segs] = kxq[: max_segs]
-    kv[: nseg + 1 if nseg + 1 <= max_segs else max_segs] = kvq[: max_segs]
+    kx[: nseg + 1] = kxq          # all nseg+1 knots fit (asserted above)
+    kv[: nseg + 1] = kvq
     for i in range(nseg):
         num = (kvq[i + 1] - kvq[i]) * Q1
         den = kxq[i + 1] - kxq[i]

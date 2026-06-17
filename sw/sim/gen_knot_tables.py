@@ -36,7 +36,7 @@ OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tables")
 SPECS = [
     ("gelu",  pwl.gelu,  (-8.0, 8.0),     0.004, 30),
     ("exp",   pwl.fexp,  (-11.0, 0.0),    0.004, 30),
-    ("rsqrt", pwl.rsqrt, (1.0 / 64, 100.0), 0.02, 32),
+    ("rsqrt", pwl.rsqrt, (1.0 / 64, 100.0), 0.02, 32),  # <=31 segments fit the table; build_table asserts if exceeded
 ]
 
 
