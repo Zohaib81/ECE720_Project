@@ -20,19 +20,18 @@
 // - Replace local opcodes/params with npe_pkg.sv once finalized
 // - Confirm output width and signedness with interface/testbench
 
-module vcu_reduce #(
-    parameter int LANES = 8,
-    parameter int W = 16,
+module vcu_reduce 
+    import npe_pkg::*;
+#(
+    parameter int W = MMEM_WIDTH,
+    parameter int LANES = VRWIDTH / W,
     parameter int OW = W + $clog2(LANES) // extra output bits to prevent overflow from SUM
 ) (
     input logic clk,
     input logic rst_n,
-
     input logic in_valid,
     input logic op, // 0 = SUM, 1 = MAX
-
     input logic signed [W-1:0] vin [LANES], // input vector
-
     output logic signed [OW-1:0] out, // scalar value output
     output logic out_valid // valid output (1-cycle latency)
 );
