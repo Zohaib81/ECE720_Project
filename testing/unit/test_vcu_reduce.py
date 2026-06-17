@@ -1,16 +1,17 @@
 # =====================================================================
 # File:        testing/unit/test_vcu_reduce.py
 # Owner:       guneet.matharu
-# Purpose:     cocotb unit test for rtl/nvu/vcu_reduce.sv (Sean's block)
+# Purpose:     cocotb unit test for rtl/nvu/vcu_reduce.sv
 # Depends on:  rtl/nvu/vcu_reduce.sv, cocotb, verilator
 # Integration: runs via the Makefile in this folder (and later in CI)
 # Tools:       cocotb + verilator
 # =====================================================================
 """
-Drives Sean's reduction unit and checks SUM and MAX against a Python golden.
+Drives reduction unit and checks SUM and MAX against a Python golden.
 Build params from the Makefile: LANES=8, W=16.
 Run from testing/unit:   make TEST=reduce
 """
+
 import random
 
 import cocotb

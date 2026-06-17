@@ -5,7 +5,12 @@
 # Depends on:  rtl/nvu/vcu_shift.sv, cocotb, verilator
 # Tools:       cocotb + verilator
 # =====================================================================
-"""Run from testing/unit:   make TEST=shift"""
+"""
+Drives vector shifter and checks SHL (logical left) and ASHR (arithmetic
+right) against a Python golden, per lane, across every shift amount 0..W-1. The
+golden mirrors SV semantics: left shifts wrap to W bits, right shifts preserve
+sign. Build params from the Makefile: LANES=8, W=16.
+Run from testing/unit:   make TEST=shift"""
 import random
 
 import cocotb

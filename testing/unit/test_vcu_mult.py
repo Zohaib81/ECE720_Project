@@ -5,7 +5,11 @@
 # Depends on:  rtl/nvu/vcu_mult.sv, cocotb, verilator
 # Tools:       cocotb + verilator
 # =====================================================================
-"""Run from testing/unit:   make TEST=mult"""
+"""
+Drives vector multiplier and checks each lane's product against a Python
+golden. The result keeps the full 2W-bit product (no truncation), so the golden
+is just an exact a*b per lane. Build params from the Makefile: LANES=8, W=16.
+Run from testing/unit:   make TEST=mult"""
 import random
 
 import cocotb
