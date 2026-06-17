@@ -7,10 +7,11 @@
 # Tools:       cocotb + verilator (gtkwave for the dumped waveform)
 # =====================================================================
 """
-Drives Sean's vector ALU and checks every op against a Python golden, per lane.
+Drives vector ALU and checks every op against a Python golden, per lane.
 Build params come from the Makefile: LANES=8, W=16 (kept small so sims are fast).
 Run from testing/unit:   make            (this test is the default target)
 """
+
 import random
 
 import cocotb
