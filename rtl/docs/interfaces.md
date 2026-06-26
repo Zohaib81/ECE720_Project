@@ -77,14 +77,15 @@ endmodule
 
 ## Boundaries
 
-| Producer | Consumer | 'DATA_WIDTH' | 
+| Producer | Consumer | `DATA_WIDTH` |
 |----------|----------|--------------|
 | MRU      | MIB      | `ELEM_W` (16) |
 | MIB      | MMU      | `NUM_PE` (128) * `MACS_PER_PE` (16) * `ELEM_W` (16) = 32768 |
 | MMU      | MMEM     | `NUM_PE` (128) * `MMU_WIDTH` (16) = 2048 |
 | MMEM     | LSU      | `VRWIDTH` (512) |
 | LSU      | MIB      | `VRWIDTH` (512) |
-| LSU      | MMEM     | `VRWIDTH` (512) |
-| NMEM     | MWU      | `ELEM_W` (16)   |
+| LSU      | NMEM     | `VRWIDTH` (512) |
+| NMEM     | LSU      | `VRWIDTH` (512) |
+| NMEM     | MWU      | `ELEM_W` (16) |
 | ICU      | {MRU, MWU, MMU, MPC} | `$bits(instr_t)` (256) |
 
