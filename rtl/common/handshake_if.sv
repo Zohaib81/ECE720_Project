@@ -9,7 +9,7 @@
 // =====================================================================
 
 interface handshake_if # (
-  parameter int DATA_WIDTH = 512;
+  parameter int DATA_WIDTH = 512
 )(
   input logic clk,
   input logic rst_n
