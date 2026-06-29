@@ -1,164 +1,150 @@
 // =====================================================================
 // File:        rtl/mmu/mmu_top.sv
 // Owner:       j782yang
-// Purpose:     MMU wrapper; valid/ready; NUM_PE param
-// Depends on:  mmu_pipeline.sv, handshake_if.sv
-// Integration: into npe_top; reads MIB, writes MMEM
-// Tested by:   integration L2/L3
-// Tools:       verilator, cocotb, gtkwave
+// Purpose:     MMU control: the (row, column-block, K-chunk) addressing FSM
+//              that streams a MATMUL through the PE array (paper 5.3)
+// Depends on:  mmu_pipeline.sv, npe_pkg.sv; reads MIB views, writes MMEM
+// Integration: commanded by the ICU; npe_top wires the memory ports
+// Tested by:   testing/integration/test_mmu_matmul.py — bit-exact vs
+//              sw/sim/mmu_model.py across flag combinations
+// Tools:       verilator, cocotb
 // =====================================================================
+//
+// dst[M x N] = src0[M x K] x src1[K x N]   (dst always lands in MMEM, 16-bit)
+// Loop nest: for r in M: for cb in N/NUM_PE: { preload?; for kc in K/16:
+// feed chunk; } quantize+write }. One K-chunk per cycle = NUM_PE*16 MACs/cycle,
+// the paper's throughput shape (2048 at full size, section 5.3).
+// Constraints (documented in isa_spec): K % 16 == 0, N % NUM_PE == 0.
+// TRANSPOSE_B swaps the grid strides: normal  si=N, sp=1 (B is [K x N]);
+//                                     transp  si=1, sp=K (B stored [N x K]).
 
-module mmu_top #(
-  parameter int NUM_PE         = 128,
-  parameter int MACS_PER_PE    = 16,
-  parameter int DATA_WIDTH     = 16,
-  parameter int MMEM_WIDTH     = 16,
-  parameter int ADDR_WIDTH     = 30,
-  parameter int INST_WIDTH     = 256,
-  parameter int STATUS_WIDTH   = 32,
-  parameter int MIB_DATA_WIDTH = NUM_PE * MACS_PER_PE * DATA_WIDTH
-) (
-  input  logic                         clk,
-  input  logic                         rst_n,
-
-  input  logic                         cmd_valid_i,
-  output logic                         cmd_ready_o,
-  input  logic [INST_WIDTH-1:0]        cmd_data_i,
-  input  logic [ADDR_WIDTH-1:0]        cmd_addr_i,
-  input  logic                         cmd_last_i,
-
-  input  logic                         mib_valid_i,
-  output logic                         mib_ready_o,
-  input  logic [MIB_DATA_WIDTH-1:0]    mib_data_i,
-  input  logic [ADDR_WIDTH-1:0]        mib_addr_i,
-  input  logic                         mib_last_i,
-
-  output logic                         mmem_valid_o,
-  input  logic                         mmem_ready_i,
-  output logic [MMEM_WIDTH-1:0]        mmem_data_o,
-  output logic [ADDR_WIDTH-1:0]        mmem_addr_o,
-  output logic                         mmem_last_o,
-
-  output logic                         done_valid_o,
-  input  logic                         done_ready_i,
-  output logic [STATUS_WIDTH-1:0]      done_data_o,
-  output logic [ADDR_WIDTH-1:0]        done_addr_o,
-  output logic                         done_last_o,
-
-  output logic                         busy_o,
-  output logic                         error_o
+module mmu_top
+  import npe_pkg::*;
+(
+    input  logic                      clk,
+    input  logic                      rst_n,
+    // command port (flattened; see rtl/docs/interfaces.md)
+    input  logic                      cmd_valid,
+    output logic                      cmd_ready,
+    input  logic [29:0]               s0_addr,      // A base (MIB)
+    input  logic [29:0]               s1_addr,      // B base (MIB)
+    input  logic [29:0]               dst_addr,     // result base (MMEM)
+    input  logic [31:0]               dim_m,
+    input  logic [31:0]               dim_n,
+    input  logic [31:0]               dim_k,
+    input  logic [7:0]                flags,
+    input  logic [31:0]               imm,          // bias base / scale shift
+    output logic                      done,
+    // MIB read views
+    output logic [MIB_AW-1:0]         mib_a_base,
+    input  logic signed [ELEM_W-1:0]  mib_a_data [MACS_PER_PE],
+    output logic [MIB_AW-1:0]         mib_g_base,
+    output logic [MIB_AW-1:0]         mib_g_stride_i,
+    output logic [MIB_AW-1:0]         mib_g_stride_p,
+    input  logic signed [ELEM_W-1:0]  mib_g_data [MACS_PER_PE][NUM_PE],
+    output logic [MIB_AW-1:0]         mib_bias_base,
+    input  logic signed [ELEM_W-1:0]  mib_bias_data [NUM_PE],
+    // MMEM ports
+    output logic [MMEM_AW-1:0]        mmem_acc_base,
+    input  logic signed [ELEM_W-1:0]  mmem_acc_data [NUM_PE],
+    output logic                      mmem_we,
+    output logic [MMEM_AW-1:0]        mmem_wbase,
+    output logic signed [ELEM_W-1:0]  mmem_wdata [NUM_PE]
 );
 
-  localparam logic [5:0] OPCODE_MATMUL = 6'h10;
-  localparam logic [1:0] MEM_MMEM      = 2'b10;
+    typedef enum logic [2:0] {IDLE, CHUNK, WRITE, NEXT, FIN} st_e;
+    st_e st;
 
-  typedef enum logic [1:0] {
-    STATE_IDLE,
-    STATE_WAIT_MIB,
-    STATE_WRITE_MMEM,
-    STATE_DONE
-  } state_e;
+    // latched command (widened to 32 bits for clean index arithmetic)
+    logic [31:0] a0, b0, d0;
+    logic [31:0] M, N, K, im;
+    logic [7:0]  fl;
+    // loop counters
+    logic [31:0] r, cb, kc;
+    logic [31:0] n_cb, n_kc;
 
-  state_e state_q;
+    wire f_bias  = fl[FLG_BIAS];
+    wire f_trans = fl[FLG_TRANSPOSE];
+    wire f_scale = fl[FLG_SCALE];
+    wire f_acc   = fl[FLG_ACC];
 
-  logic [ADDR_WIDTH-1:0] dst_addr_q;
-  logic [ADDR_WIDTH-1:0] cmd_addr_q;
-  logic [MMEM_WIDTH-1:0] write_data_q;
-  logic [ADDR_WIDTH-1:0] write_addr_q;
-  logic                  write_last_q;
-  logic                  cmd_last_q;
-  logic                  error_q;
-  logic                  cmd_parity_q;
-  logic                  mib_parity_q;
-  logic [5:0]            cmd_opcode_q;
-  logic [1:0]            cmd_dtype_q;
-  logic [7:0]            cmd_flags_q;
+    assign cmd_ready = (st == IDLE);
 
-  wire [5:0]             cmd_opcode = cmd_data_i[31:26];
-  wire [1:0]             cmd_dtype  = cmd_data_i[25:24];
-  wire [7:0]             cmd_flags  = cmd_data_i[23:16];
-  wire [1:0]             cmd_dst_mem = cmd_data_i[63:62];
-  wire [ADDR_WIDTH-1:0]  cmd_dst_addr = cmd_data_i[32 +: ADDR_WIDTH];
-  wire                   cmd_error = (cmd_opcode != OPCODE_MATMUL) ||
-                                     (cmd_dst_mem != MEM_MMEM);
-
-  wire cmd_fire  = cmd_valid_i && cmd_ready_o;
-  wire mib_fire  = mib_valid_i && mib_ready_o;
-  wire mmem_fire = mmem_valid_o && mmem_ready_i;
-  wire done_fire = done_valid_o && done_ready_i;
-
-  assign cmd_ready_o   = (state_q == STATE_IDLE);
-  assign mib_ready_o   = (state_q == STATE_WAIT_MIB);
-  assign mmem_valid_o  = (state_q == STATE_WRITE_MMEM);
-  assign mmem_data_o   = write_data_q;
-  assign mmem_addr_o   = write_addr_q;
-  assign mmem_last_o   = write_last_q;
-  assign done_valid_o  = (state_q == STATE_DONE);
-  assign done_data_o   = {{(STATUS_WIDTH-19){1'b0}}, error_q, cmd_parity_q,
-                          mib_parity_q, cmd_opcode_q, cmd_dtype_q, cmd_flags_q};
-  assign done_addr_o   = cmd_addr_q;
-  assign done_last_o   = cmd_last_q;
-  assign busy_o        = (state_q != STATE_IDLE);
-  assign error_o       = error_q;
-
-  always_ff @(posedge clk or negedge rst_n) begin
-    if (!rst_n) begin
-      state_q      <= STATE_IDLE;
-      dst_addr_q   <= '0;
-      cmd_addr_q   <= '0;
-      write_data_q <= '0;
-      write_addr_q <= '0;
-      write_last_q <= 1'b0;
-      cmd_last_q   <= 1'b0;
-      error_q      <= 1'b0;
-      cmd_parity_q <= 1'b0;
-      mib_parity_q <= 1'b0;
-      cmd_opcode_q <= '0;
-      cmd_dtype_q  <= '0;
-      cmd_flags_q  <= '0;
-    end else begin
-      unique case (state_q)
-        STATE_IDLE: begin
-          if (cmd_fire) begin
-            dst_addr_q <= cmd_dst_addr;
-            cmd_addr_q <= cmd_addr_i;
-            cmd_last_q <= cmd_last_i;
-            error_q    <= cmd_error;
-            cmd_parity_q <= ^cmd_data_i;
-            cmd_opcode_q <= cmd_opcode;
-            cmd_dtype_q  <= cmd_dtype;
-            cmd_flags_q  <= cmd_flags;
-            state_q    <= cmd_error ? STATE_DONE : STATE_WAIT_MIB;
-          end
+    // ---- MIB view addressing (combinational from counters) ----
+    always_comb begin
+        mib_a_base     = MIB_AW'(a0 + r * K + kc * MACS_PER_PE);
+        if (!f_trans) begin
+            // B[K x N]: elem (kc*16+i, cb*NUM_PE+p) = b0 + (kc*16+i)*N + cb*NUM_PE+p
+            mib_g_base     = MIB_AW'(b0 + (kc * MACS_PER_PE) * N + cb * NUM_PE);
+            mib_g_stride_i = MIB_AW'(N);
+            mib_g_stride_p = MIB_AW'(1);
+        end else begin
+            // B stored [N x K], use B^T: elem = b0 + (cb*NUM_PE+p)*K + kc*16+i
+            mib_g_base     = MIB_AW'(b0 + (cb * NUM_PE) * K + kc * MACS_PER_PE);
+            mib_g_stride_i = MIB_AW'(1);
+            mib_g_stride_p = MIB_AW'(K);
         end
-
-        STATE_WAIT_MIB: begin
-          if (mib_fire) begin
-            write_data_q <= mib_data_i[MMEM_WIDTH-1:0];
-            write_addr_q <= dst_addr_q + mib_addr_i;
-            write_last_q <= mib_last_i;
-            mib_parity_q <= ^mib_data_i;
-            state_q      <= STATE_WRITE_MMEM;
-          end
-        end
-
-        STATE_WRITE_MMEM: begin
-          if (mmem_fire) begin
-            state_q <= STATE_DONE;
-          end
-        end
-
-        STATE_DONE: begin
-          if (done_fire) begin
-            state_q <= STATE_IDLE;
-          end
-        end
-
-        default: begin
-          state_q <= STATE_IDLE;
-        end
-      endcase
+        mib_bias_base  = MIB_AW'(im + cb * NUM_PE);
+        mmem_acc_base  = MMEM_AW'(d0 + r * N + cb * NUM_PE);
     end
-  end
+
+    // ---- datapath ----
+    logic signed [ELEM_W-1:0] out_q [NUM_PE];
+    mmu_pipeline u_dp (
+        .clk(clk), .rst_n(rst_n),
+        .chunk_en(st == CHUNK),
+        .chunk_clr(st == CHUNK && kc == 0),
+        .a_chunk(mib_a_data),
+        .b_grid(mib_g_data),
+        .preload_en(f_acc),
+        .preload(mmem_acc_data),
+        .bias_en(f_bias),
+        .bias(mib_bias_data),
+        .scale_shift(f_scale ? im[4:0] : 5'd0),
+        .out_q(out_q)
+    );
+
+    assign mmem_we    = (st == WRITE);
+    assign mmem_wbase = MMEM_AW'(d0 + r * N + cb * NUM_PE);
+    assign mmem_wdata = out_q;
+
+    // ---- FSM ----
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            st <= IDLE; done <= 1'b0;
+            a0 <= '0; b0 <= '0; d0 <= '0; M <= '0; N <= '0; K <= '0;
+            im <= '0; fl <= '0; r <= '0; cb <= '0; kc <= '0; n_cb <= '0; n_kc <= '0;
+        end else begin
+            done <= 1'b0;
+            unique case (st)
+                IDLE: if (cmd_valid) begin
+                    a0 <= 32'(s0_addr); b0 <= 32'(s1_addr); d0 <= 32'(dst_addr);
+                    M <= dim_m; N <= dim_n; K <= dim_k; im <= imm; fl <= flags;
+                    n_cb <= dim_n / NUM_PE; n_kc <= dim_k / MACS_PER_PE;
+                    r <= '0; cb <= '0; kc <= '0;
+                    st <= CHUNK;
+                end
+                CHUNK: begin
+                    if (kc == n_kc - 1) st <= WRITE;
+                    kc <= kc + 1;
+                end
+                WRITE: begin     // out_q is valid: accs registered after last chunk
+                    st <= NEXT;
+                end
+                NEXT: begin
+                    kc <= '0;
+                    if (cb == n_cb - 1) begin
+                        cb <= '0;
+                        if (r == M - 1) st <= FIN;
+                        else begin r <= r + 1; st <= CHUNK; end
+                    end else begin
+                        cb <= cb + 1; st <= CHUNK;
+                    end
+                end
+                FIN: begin done <= 1'b1; st <= IDLE; end
+                default: st <= IDLE;
+            endcase
+        end
+    end
 
 endmodule
