@@ -1,7 +1,7 @@
 # =====================================================================
 # File:        testing/unit/test_mac.py
-# Owner:       guneet.matharu     // <-- commit this under YOUR git identity
-# Purpose:     cocotb unit test for rtl/mmu/mac.sv (j782yang's block)
+# Owner:       guneet.matharu
+# Purpose:     cocotb unit test for rtl/mmu/mac.sv
 # Depends on:  rtl/common/npe_pkg.sv, rtl/mmu/mac.sv, cocotb, verilator
 # Tools:       cocotb + verilator
 # =====================================================================
