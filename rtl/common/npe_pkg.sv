@@ -21,11 +21,8 @@ package npe_pkg;
   localparam int NUM_PE_SIM  = 8; // Smaller sample for faster simulation in RTL
   localparam int MACS_PER_PE = 16; // Number of Multiply and Accumulate Units (MACs) Per PE
   localparam int NUM_MULT    = NUM_PE * MACS_PER_PE; // Total number of multiplications
-<<<<<<< HEAD
-=======
   localparam int ELEM_W      = 16;
   localparam int ACC_W       = 48;
->>>>>>> master
 
 // NVU
   localparam int VRWIDTH      = 512; // Vector Lane Width
@@ -89,12 +86,9 @@ word (2*PWL_MAX_SEGMENTS+3) -> (3*PWL_MAX_SEGMENTS+2): slope[0,...,PWL_MAX_SEGME
     endcase
   endfunction
 
-<<<<<<< HEAD
-=======
   localparam int SREG_W    = 64; // Scalar Register Width (support 64-bit operations)
   localparam int NUM_SREGS = 32; // Number of Scalar Registers (Matching VRF)
 
->>>>>>> master
 //=============================
 // Defining Instruction Format
 //=============================
@@ -102,15 +96,9 @@ word (2*PWL_MAX_SEGMENTS+3) -> (3*PWL_MAX_SEGMENTS+2): slope[0,...,PWL_MAX_SEGME
 /*
  word  bits      field        meaning
  ----  --------  -----------  -------------------------------------------------------
-<<<<<<< HEAD
  W0    [31:26]   opcode  (6)  see 3
        [25:24]   dtype   (2)  see 1.2
        [23:16]   flags   (8)  see 2.1
-=======
- W0    [31:26]   opcode  (6)  see §3
-       [25:24]   dtype   (2)  see §1.2
-       [23:16]   flags   (8)  see §2.1
->>>>>>> master
        [15:0]    rsvd    (16) 0 for v1 (version/extension space)
  W1    [31:30]   dst.mem (2)   memory id of destination
        [29:0]    dst.addr(30)  element base address in that memory

@@ -7,7 +7,7 @@
 // Tested by:   verif/unit/test_vrf.py
 // Tools:       verilator, cocotb, gtkwave
 // =====================================================================
-import npe_pkg::* 
+import npe_pkg::*; 
 
 module vrf (
   input logic                 clk,
