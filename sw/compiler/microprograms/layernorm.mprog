@@ -1,0 +1,26 @@
+# LAYERNORM — rtl/docs/microprog_spec.md §4.3   (flags=RESIDUAL_EN, imm=param_addr)
+# LayerNorm(x): mean -> variance -> rsqrt(var+eps) -> normalize -> *gamma + beta
+# RESERVED SCALARS (MPC pre-loads — confirm with zsaghir): S15 = N (dim), S7 = epsilon.
+# NOTE-2: uPC 13 applies VNONLINEAR to scalars (rsqrt of variance); needs an MPC
+#         scalar->PWL/broadcast path. Encoded with the scalar flag set.
+# slots:  LSU | VCU0 | VCU1 | VCU2 | SCU
+.func LAYERNORM
+LD MMEM V0  | -                       | -             | - | -
+LD NMEM V1  | -                       | -             | - | -
+-           | VADD V0 V0 V1           | -             | - | -
+ST NMEM V0  | VREDSUM S0 V0           | -             | - | -
+-           | -                       | -             | - | SADD S1 S0 S1
+-           | -                       | -             | - | SDIV S2 S15
+-           | -                       | -             | - | SMUL S3 S1 S2
+LD NMEM V0  | -                       | -             | - | -
+-           | VSUB V1 V0 S3           | -             | - | -
+-           | VMUL V2 V1 V1           | VREDSUM S4 V2 | - | -
+-           | -                       | -             | - | SADD S5 S4 S5
+-           | -                       | -             | - | SMUL S6 S5 S2
+-           | -                       | -             | - | SADD S6 S6 S7
+-           | VNONLINEAR S8 S6 fn=RSQRT | -           | - | -
+LD NMEM V0  | -                       | -             | - | -
+LD NMEM V3  | VSUB V1 V0 S3           | -             | - | -
+LD NMEM V4  | VMUL V2 V1 S8           | VMUL V5 V2 V3 | - | -
+ST NMEM V6  | VADD V6 V5 V4           | -             | - | -
+HALT
