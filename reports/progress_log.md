@@ -10,6 +10,237 @@ Tools: -
 
 # Progress Log
 
+## Week 4
+Done:
+- zsaghir:
+  - Updated `rtl/docs/interfaces.md` to include the missing LSU boundaries:
+    - `LSU -> NMEM`
+    - `NMEM -> LSU`
+  - Wrote a draft of `rtl/docs/microprog_spec.md`.
+  - Implemented `rtl/nvu/vcu.sv`.
+  - Continued NVU interface/control integration work.
+
+- akhatgar:
+  - Implemented the FP32 BERT-Base encoder reference:
+    - `sw/sim/bert_ref.py`
+  - Added synthetic weights by default so tests/CI do not require PyTorch.
+  - Added optional HuggingFace `bert-base-uncased` path for local real-accuracy runs.
+  - Implemented the bit-accurate fixed-point BERT encoder:
+    - `sw/sim/bert_ref_fixed.py`
+  - Built `bert_ref_fixed.py` on top of:
+    - `fixed_point.py`
+    - `pwl_fixed.py`
+    - MMU golden model
+    - NVU golden model
+  - Added BERT reference accuracy tests:
+    - `sw/sim/tests/test_bert_ref.py`
+  - Confirmed fixed-point encoder tracks the FP32 reference at cosine similarity greater than `0.995`.
+  - Software test suite reached 54 passing tests.
+  - Merged Week 4 software work to `master` after syncing on top of latest `interfaces.md` changes with no conflicts.
+
+- guneet.matharu:
+  - Fixed the CI/unit-test script setup so the lint/unit-test script now runs properly.
+  - Merged the CI script fix to `master`.
+  - Flagged remaining lint errors blocking the CI lint stage:
+    - `mmu_pipeline.sv`: `FRAC` undefined.
+    - `mmu_pipeline.sv`: `sat16` undefined.
+    - `pwl_unit.sv`: `FRAC` undefined.
+    - `pwl_unit.sv`: `DATA_W` undefined.
+    - `vrf.sv`: `VR_WIDTH` undefined.
+
+- j782yang:
+  - Built the MMU memory fabric:
+    - `ext_mem_model.sv`
+    - `mib.sv`
+    - `mmem.sv`
+    - `mru.sv`
+  - Implemented the 5-stage MMU control FSM in `mmu_top.sv`.
+  - Added MATMUL streaming support through the PE array with:
+    - row addressing
+    - column-block addressing
+    - K-chunk addressing
+    - bias flag support
+    - transpose flag support
+    - scale flag support
+    - accumulation flag support
+  - Committed Week 4 MMU work to `rtl-mmu/j782yang/week4`.
+  - Merged Week 4 MMU work to `master`.
+
+- sean.hua:
+  - Implemented `rtl/nvu/lsu.sv`.
+  - Aligned `lsu.sv` with the updated `interfaces.md` LSU boundaries:
+    - `MMEM -> LSU`
+    - `NMEM -> LSU`
+    - `LSU -> MIB`
+    - `LSU -> NMEM`
+  - Implemented the LSU as a `VRWIDTH`-wide ready/valid router using `handshake_if.sv`.
+  - Used a temporary local lint wrapper to lint `lsu.sv` with `handshake_if` interface ports.
+
+Still going:
+- zsaghir:
+  - Individual component testing.
+  - Continue debugging undefined shared parameters/signals reported by CI lint:
+    - `FRAC`
+    - `DATA_W`
+    - `VR_WIDTH`
+  - Continue NVU control/integration work.
+
+- akhatgar:
+  - Golden-vector dump:
+    - emitting per-layer golden tensors from `bert_ref_fixed.py`
+    - planned outputs include Q/K/V, scores, and X1/X2/X3 intermediates for integration/e2e tests.
+  - Week 5 prep:
+    - micro-assembler `microasm.py`
+    - GELU microprogram
+    - softmax microprogram
+    - layernorm microprogram
+
+- guneet.matharu:
+  - Continue helping debug the CI lint-stage failures.
+  - Continue RTL verification support as new Week 4 modules land.
+
+- j782yang:
+  - MMU currently does not lint clean because some shared package/interface definitions are still missing.
+  - Waiting on package updates for:
+    - `MIB_AW`
+    - `MMEM_AW`
+    - flag definitions such as `FLG_*`
+  - Week 5 plan:
+    - finish `nmem` banks
+    - finish `data_permute`
+    - finish `arbiter`
+    - finish `mwu`
+
+- sean.hua:
+  - Continue LSU integration support once `vcu.sv` / `nvu_top.sv` connect the actual `handshake_if` instances.
+  - Prepare for any LSU adjustments required by integration testing.
+
+Stuck:
+- CI:
+  - CI lint stage is still failing due to undefined shared parameters/functions across MMU/NVU modules:
+    - `FRAC`
+    - `sat16`
+    - `DATA_W`
+    - `VR_WIDTH`
+    - `MIB_AW`
+    - `MMEM_AW`
+    - `FLG_*`
+
+- j782yang:
+  - MMU memory/control modules cannot fully lint until missing package definitions are added to `npe_pkg.sv`.
+
+Heads up:
+- `bert_ref_fixed.py` is now the reference for end-to-end RTL checks.
+- Once MMU/NVU integration is ready, integration tests should use the per-layer outputs from `bert_ref_fixed.py`.
+- Golden output format is documented in:
+  - `sw/docs/golden_format.md`
+- BERT tests are NumPy-only for CI; HuggingFace/PyTorch path is local-only.
+
+## Week 3
+Done:
+- akhatgar:
+  - Implemented bit-exact fixed-point PWL evaluation in `sw/sim/pwl_fixed.py`.
+  - Generated frozen coefficient tables using `sw/sim/gen_knot_tables.py`:
+    - `sw/sim/tables/gelu.hex`
+    - `sw/sim/tables/exp.hex`
+    - `sw/sim/tables/rsqrt.hex`
+  - Wrote per-operation golden models:
+    - `sw/sim/mmu_model.py`
+    - `sw/sim/nvu_model.py`
+  - Completed the analytical performance/cycle model:
+    - `sw/sim/perf_model.py`
+  - Added the golden-vector file-format spec:
+    - `sw/docs/golden_format.md`
+  - Updated ISA to v1.1 with the `COPY` opcode for MMEM → MIB staging.
+  - Fixed the PWL knot-table capacity off-by-one issue.
+  - Software test suite reached 50 passing unit tests.
+
+- j782yang:
+  - Implemented the full five-stage MMU pipeline in `mmu_pipeline.sv`:
+    - data selection
+    - inner product
+    - adder-tree reduction
+    - accumulation
+    - quantization to 16-bit MMEM outputs
+  - Integrated the MMU pipeline behind a valid/ready command/MIB/MMEM boundary.
+  - Confirmed the processing element is unit-verified bit-exact against the golden model.
+  - Full-pipeline matmul integration test is planned for Week 4.
+
+- zsaghir:
+  - Implemented the PWL approximation unit `pwl_unit.sv`.
+  - Added support for loading and storing all three coefficient tables:
+    - GELU
+    - EXP
+    - RSQRT
+  - Added function selection control for the active PWL table.
+  - Implemented the PWL computation path using:
+    - clamping
+    - priority encoding
+    - interpolation
+    - saturation
+  - Continued shared contract work around:
+    - `npe_pkg.sv`
+    - `interfaces.md`
+    - `handshake_if.sv`
+
+- sean.hua:
+  - Implemented:
+    - `vcu_permute.sv`
+    - `scu.sv`
+    - `srf.sv`
+  - Updated all NVU compute modules to use centralized architectural defaults from `npe_pkg.sv`:
+    - `vcu_alu.sv`
+    - `vcu_mult.sv`
+    - `vcu_shift.sv`
+    - `vcu_reduce.sv`
+    - `vcu_permute.sv`
+    - `scu.sv`
+    - `srf.sv`
+  - Migrated modules away from local hardcoded parameter assumptions where possible.
+  - Continued coordination through the shared progress log and weekly status tracking.
+
+- guneet.matharu:
+  - Added MMU primitive cocotb tests:
+    - `test_mac.py`
+    - `test_pe.py`
+    - `test_adder_tree.py`
+  - Updated tests to read sizes/widths from the DUT or shared package assumptions where possible.
+  - Wired `run_unit.sh` as the unit-test entry point.
+  - Confirmed seven RTL unit tests pass locally:
+    - four NVU compute tests
+    - three MMU primitive tests
+
+Still going:
+- akhatgar:
+  - `bert_ref.py` / fixed-point BERT reference moved to Week 4.
+  - Continuing golden-vector and encoder-reference support for integration.
+
+- j782yang:
+  - Full MMU pipeline / matmul integration test planned for Week 4.
+  - Memory read path integration begins in Week 4.
+
+- zsaghir:
+  - PWL unit GELU error-bound verification moves to Week 4.
+  - Register-file functionality testing moves to Week 4.
+  - Microprogram specification and MPC work continue into Weeks 4–5.
+  - NVU top-level integration is deferred until NVU internals and interfaces are stable.
+
+- sean.hua:
+  - Preparing for Week 4 NVU integration work.
+  - `lsu.sv` implementation begins after `interfaces.md` / `handshake_if.sv` paths are finalized.
+
+- guneet.matharu:
+  - Verification of Week 3 NVU additions moves to Week 4:
+    - `vcu_permute.sv`
+    - `scu.sv`
+    - `srf.sv`
+  - Integration-tier tests begin in Week 4.
+
+Stuck:
+- CI:
+  - GitLab pipeline is still in bring-up.
+  - Lint-stage failure / runner timeout is targeted for Week 4 resolution.
+
 Short weekly notes, newest on top. Detailed task state lives in GitLab issues/board.
 ## Week 2
 Done:
