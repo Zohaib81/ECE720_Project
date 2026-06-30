@@ -1,0 +1,8 @@
+# VADD — rtl/docs/microprog_spec.md §4.4
+# Standalone element-wise residual add (not fused into LAYERNORM).
+# slots:  LSU | VCU0 | VCU1 | VCU2 | SCU
+.func VADD
+LD MMEM V0  | -             | - | - | -
+LD NMEM V1  | -             | - | - | -
+ST NMEM V2  | VADD V2 V0 V1 | - | - | -
+HALT
