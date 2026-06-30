@@ -96,9 +96,9 @@ word (2*PWL_MAX_SEGMENTS+3) -> (3*PWL_MAX_SEGMENTS+2): slope[0,...,PWL_MAX_SEGME
 /*
  word  bits      field        meaning
  ----  --------  -----------  -------------------------------------------------------
- W0    [31:26]   opcode  (6)  see �3
-       [25:24]   dtype   (2)  see �1.2
-       [23:16]   flags   (8)  see �2.1
+ W0    [31:26]   opcode  (6)  see 3
+       [25:24]   dtype   (2)  see 1.2
+       [23:16]   flags   (8)  see 2.1
        [15:0]    rsvd    (16) 0 for v1 (version/extension space)
  W1    [31:30]   dst.mem (2)   memory id of destination
        [29:0]    dst.addr(30)  element base address in that memory

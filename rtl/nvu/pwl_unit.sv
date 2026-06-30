@@ -18,7 +18,7 @@
 // Tools:       verilator, cocotb, gtkwave
 // =====================================================================
 
-import npe_pkg::*
+import npe_pkg::*;
 
 module pwl_unit # (
   parameter GELU_FILE = "gelu.hex",
@@ -90,7 +90,7 @@ module pwl_unit # (
   logic [ELEM_W-1:0] x_clamped;
   
   always_comb begin
-    if ($signed(x_if.data) < $signed(kx[0])
+    if ($signed(x_if.data) < $signed(kx[0]))
       x_clamped = kx[0];
     else if ($signed(x_if.data) > $signed(kx[num_segs]))
       x_clamped = kx[num_segs];

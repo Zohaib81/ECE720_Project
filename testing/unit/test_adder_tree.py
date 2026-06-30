@@ -1,7 +1,7 @@
 # =====================================================================
 # File:        testing/unit/test_adder_tree.py
-# Owner:       guneet.matharu     // <-- commit this under YOUR git identity
-# Purpose:     cocotb unit test for rtl/mmu/adder_tree.sv (j782yang's block)
+# Owner:       guneet.matharu
+# Purpose:     cocotb unit test for rtl/mmu/adder_tree.sv
 # Depends on:  rtl/mmu/adder_tree.sv, cocotb, verilator
 # Tools:       cocotb + verilator
 # =====================================================================
