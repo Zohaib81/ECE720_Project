@@ -1,18 +1,16 @@
-# SOFTMAX — rtl/docs/microprog_spec.md §4.2
-# softmax(x_j) = exp(x_j - max) / Σ exp(x_i - max)
-# slots:  LSU | VCU0 | VCU1 | VCU2 | SCU
+# SOFTMAX — microprog_spec section 4.2. Phases (per row, C = ceil(N/LANES)):
+#   P1 [16..18] xC : row max        P2 [19..22] xC : exp + sum
+#   P3 [23]     x1 : 1/sum          P4 [24..25] xC : scale + store
+# s1 = NMEM scratch tile (isa_spec v1.1); VMUL sh=15: Q8.8 * Q23-recip -> Q8.8
 .func SOFTMAX
-# step 1 — row max (S1 = running max)
-LD MMEM V0  | -             | -                       | - | -
--           | VREDMAX S0 V0 | -                       | - | -
--           | -             | -                       | - | SADD S1 S0 S1
-# step 2 — subtract max, exp, accumulate sum (S3 = running sum)
-LD MMEM V0  | -             | -                       | - | -
-ST NMEM V2  | VSUB V1 V0 S1 | VNONLINEAR V2 V1 fn=EXP | - | -
--           | VREDSUM S2 V2 | -                       | - | -
--           | -             | -                       | - | SADD S3 S2 S3
-# step 3 — reciprocal of sum (24-cyc SDIV stalls MPC), scale each exp value
--           | -             | -                       | - | SDIV S4 S3
-LD NMEM V2  | -             | -                       | - | -
-ST NMEM V3  | VMUL V3 V2 S4 | -                       | - | -
+LD MMEM V0 @s0  | -                   | -                       | - | -
+-               | VREDMAX S0 V0       | -                       | - | -
+-               | -                   | -                       | - | SADD S1 S0 S1
+LD MMEM V0 @s0  | -                   | -                       | - | -
+ST NMEM V2 @s1  | VSUB V1 V0 S1       | VNONLINEAR V2 V1 fn=EXP | - | -
+-               | VREDSUM S2 V2       | -                       | - | -
+-               | -                   | -                       | - | SADD S3 S2 S3
+-               | -                   | -                       | - | SDIV S4 S3
+LD NMEM V2 @s1  | -                   | -                       | - | -
+ST NMEM V3 @dst | VMUL V3 V2 S4 sh=15 | -                       | - | -
 HALT

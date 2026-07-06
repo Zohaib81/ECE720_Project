@@ -1,7 +1,5 @@
-# COPY — lossless MMEM -> MIB staging (isa_spec §3, opcode 0x24)
-# Routes a matmul result back as a matmul operand with no quantization effect.
-# slots:  LSU | VCU0 | VCU1 | VCU2 | SCU
+# COPY — isa_spec v1.1 opcode 0x24: lossless MMEM -> MIB staging. [80..81]
 .func COPY
-LD MMEM V0  | - | - | - | -
-ST MIB V0   | - | - | - | -
+LD MMEM V0 @s0 | - | - | - | -
+ST MIB V0 @dst | - | - | - | -
 HALT
