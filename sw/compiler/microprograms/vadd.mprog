@@ -1,8 +1,6 @@
-# VADD — rtl/docs/microprog_spec.md §4.4
-# Standalone element-wise residual add (not fused into LAYERNORM).
-# slots:  LSU | VCU0 | VCU1 | VCU2 | SCU
+# VADD — microprog_spec section 4.4. Body [64..66] repeats ceil(M*N/LANES)x
 .func VADD
-LD MMEM V0  | -             | - | - | -
-LD NMEM V1  | -             | - | - | -
-ST NMEM V2  | VADD V2 V0 V1 | - | - | -
+LD MMEM V0 @s0  | -             | - | - | -
+LD NMEM V1 @s1  | -             | - | - | -
+ST NMEM V2 @dst | VADD V2 V0 V1 | - | - | -
 HALT

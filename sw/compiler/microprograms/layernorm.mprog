@@ -1,26 +1,27 @@
-# LAYERNORM — rtl/docs/microprog_spec.md §4.3   (flags=RESIDUAL_EN, imm=param_addr)
-# LayerNorm(x): mean -> variance -> rsqrt(var+eps) -> normalize -> *gamma + beta
-# RESERVED SCALARS (MPC pre-loads — confirm with zsaghir): S15 = N (dim), S7 = epsilon.
-# NOTE-2: uPC 13 applies VNONLINEAR to scalars (rsqrt of variance); needs an MPC
-#         scalar->PWL/broadcast path. Encoded with the scalar flag set.
-# slots:  LSU | VCU0 | VCU1 | VCU2 | SCU
+# LAYERNORM — microprog_spec section 4.3. Phases (per row, C = ceil(N/LANES)):
+#   P1 [32..36] xC : (residual) + stage x, sum     P2 [37..38] x1 : mean
+#   P3 [39..42] xC : variance sum                  P4 [43..45] x1 : rsqrt(var+eps)
+#   P5 [46..49] xC : normalize, *gamma, +beta, store
+# Staged x lives in the DST region (overwritten by P5). gamma=@prm, beta=@prm2.
+# S15=N, S7=eps (MPC preloads). SMUL sh=23 divides by N via the Q23 reciprocal;
+# VMUL sh=8 keeps Q8.8 products in format.
 .func LAYERNORM
-LD MMEM V0  | -                       | -             | - | -
-LD NMEM V1  | -                       | -             | - | -
--           | VADD V0 V0 V1           | -             | - | -
-ST NMEM V0  | VREDSUM S0 V0           | -             | - | -
--           | -                       | -             | - | SADD S1 S0 S1
--           | -                       | -             | - | SDIV S2 S15
--           | -                       | -             | - | SMUL S3 S1 S2
-LD NMEM V0  | -                       | -             | - | -
--           | VSUB V1 V0 S3           | -             | - | -
--           | VMUL V2 V1 V1           | VREDSUM S4 V2 | - | -
--           | -                       | -             | - | SADD S5 S4 S5
--           | -                       | -             | - | SMUL S6 S5 S2
--           | -                       | -             | - | SADD S6 S6 S7
--           | VNONLINEAR S8 S6 fn=RSQRT | -           | - | -
-LD NMEM V0  | -                       | -             | - | -
-LD NMEM V3  | VSUB V1 V0 S3           | -             | - | -
-LD NMEM V4  | VMUL V2 V1 S8           | VMUL V5 V2 V3 | - | -
-ST NMEM V6  | VADD V6 V5 V4           | -             | - | -
+LD MMEM V0 @s0       | -                    | -             | - | -
+?res LD NMEM V1 @s1  | -                    | -             | - | -
+?res -               | VADD V0 V0 V1        | -             | - | -
+ST NMEM V0 @dst      | VREDSUM S0 V0        | -             | - | -
+-                    | -                    | -             | - | SADD S1 S0 S1
+-                    | -                    | -             | - | SDIV S2 S15
+-                    | -                    | -             | - | SMUL S3 S1 S2 sh=23
+LD NMEM V0 @dst      | -                    | -             | - | -
+-                    | VSUB V1 V0 S3        | -             | - | -
+-                    | VMUL V2 V1 V1 sh=8   | VREDSUM S4 V2 | - | -
+-                    | -                    | -             | - | SADD S5 S4 S5
+-                    | -                    | -             | - | SMUL S6 S5 S2 sh=23
+-                    | -                    | -             | - | SADD S6 S6 S7
+-                    | VNONLINEAR S8 S6 fn=RSQRT | -        | - | -
+LD NMEM V0 @dst      | -                    | -             | - | -
+LD NMEM V3 @prm      | VSUB V1 V0 S3        | -             | - | -
+LD NMEM V4 @prm2     | VMUL V2 V1 S8 sh=8   | VMUL V5 V2 V3 sh=8 | - | -
+ST NMEM V6 @dst      | VADD V6 V5 V4        | -             | - | -
 HALT

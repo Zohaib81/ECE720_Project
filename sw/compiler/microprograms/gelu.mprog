@@ -1,8 +1,6 @@
-# GELU  — rtl/docs/microprog_spec.md §4.1
-# GELU(x) = PWL(x, fn=GELU). MPC iterates this 2-bundle body ceil(M*N/LANES)
-# times via its address counter.
+# GELU — microprog_spec section 4.1. Body [uPC 0..1] repeats ceil(M*N/LANES)x
 # slots:  LSU | VCU0 | VCU1 | VCU2 | SCU
 .func GELU
-LD MMEM V0  | -                        | - | - | -
-ST NMEM V1  | VNONLINEAR V1 V0 fn=GELU | - | - | -
+LD MMEM V0 @s0  | -                        | - | - | -
+ST NMEM V1 @dst | VNONLINEAR V1 V0 fn=GELU | - | - | -
 HALT
