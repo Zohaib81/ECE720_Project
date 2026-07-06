@@ -10,6 +10,49 @@ Tools: -
 
 # Progress Log
 
+## Week 5
+Done:
+- j782yang:
+  - Finished the MMU memory subsystem (NMEM side):
+    - rtl/mem/nmem.sv  — banked single-port NMEM, low-order interleaved; full-vector LSU read/write + MWU bus read port.
+    - rtl/mem/data_permute.sv — data-permutation hook (v1 identity; interface point for strided / indexed permute).
+    - rtl/mem/arbiter.sv — NVU/MWU arbitration into NMEM.
+    - rtl/mem/mwu.sv — memory write unit, drains NMEM -> external memory at BUS_ELEMS elements/cycle.
+  - Committed Week 5 mem work to rtl-mmu/j782yang/week5.
+  - Merged Week 5 mem work to master.
+- sean.hua:
+  - Created `testing/e2e/` scaffolding for the planned end-to-end RTL test flow.
+  - Added `testing/e2e/README.md`.
+  - Documented the expected end-to-end generated artifacts:
+    - `program.hex`
+    - `ext_mem.hex`
+    - `nvu_prog.hex`
+    - `golden.npz`
+    - `manifest.json`
+  - Documented the planned artifact-generation commands:
+    - `python3 compiler/microasm.py`
+    - `python3 compiler/encoder_program.py --seq 16`
+  - Confirmed `microasm.py` exists under `sw/compiler/` and successfully generates `nvu_prog.hex`.
+  - Confirmed `encoder_program.py` is not present yet in Week 5 and is expected during Week 6.
+  - Confirmed `lsu.sv` remains unchanged this week; LSU integration will be checked once `mpc.sv` / `nvu_top.sv` are done.
+- guneet.matharu:
+  - Built the integration test harness under testing/integration/: a Makefile with gelu and mmu_matmul targets, a flat SV wrapper (tb_pwl_unit.sv) 
+  that re-exposes pwl_unit's interface ports so cocotb can reach them, and a reusable valid/ready driver (testing/common/handshake.py).
+  - GELU path integration test (test_gelu_path.py) — sweeps Q8.8 inputs through the PWL unit, checks each output bit-exact against sw/sim/pwl_fixed.py (atol=0).
+  - MMU matmul integration test (test_mmu_matmul.py) — testbench impersonates the MIB/MMEM memories, drives a MATMUL command, captures MMEM writes, 
+  and compares to sw/sim/mmu_model.py (atol=0), sized down to NUM_PE=8 for sim.
+  - RTL lint fixes: resolved the committed merge-conflict markers in npe_pkg.sv (3 regions; restored ELEM_W/ACC_W, SREG_W/NUM_SREGS), fixed the stray/missing 
+  semicolons and unclosed-if parse errors in handshake_if.sv, pwl_unit.sv, vrf.sv; merged to master, unblocking tree-wide Verilator parsing.
+  - Reported the remaining semantic lint errors to the owners (FRAC/sat16/DATA_W/VR_WIDTH, plus the missing MMU/mem npe_pkg constants) with exact file:line
+
+Still going:
+- N/A
+
+Stuck:
+- guneet.matharu:
+  - Both integration tests are build-ahead: they can't run until npe_pkg gains the MMU/mem constants (MIB_AW, MMEM_AW, EXT_AW, BUS_ELEMS, LANES) and FRAC/DATAW, and the FLG* vs FLAG_*_EN flag names are reconciled (@zsaghir / @j782yang).
+  - First green run of each test needs a one-time timing calibration against the waveform (MIB-server / output-register timing).
+
 ## Week 4
 Done:
 - zsaghir:
