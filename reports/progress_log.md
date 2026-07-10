@@ -10,6 +10,38 @@ Tools: -
 
 # Progress Log
 
+## Week 6
+Done:
+- sean.hua:
+  - Added the top-level e2e cocotb wrapper:
+    - `testing/integration/tb_npe.sv`
+  - Added the e2e Makefile:
+    - `testing/e2e/Makefile`
+  - `tb_npe.sv` wraps the planned `npe_top.sv` interface and exposes:
+    - `clk`
+    - `rst_n`
+    - `start`
+    - `halted`
+    - `instr_count`
+    - external memory debug read ports
+    - MMEM debug read ports
+    - NMEM debug read ports
+  - Passed generated file parameters through the wrapper for:
+    - `program.hex`
+    - `ext_mem.hex`
+    - `nvu_prog.hex`
+    - GELU / EXP / RSQRT PWL tables
+  - Staged the e2e infrastructure ahead of the finalized `npe_top.sv` implementation.
+
+Still going:
+- N/A
+
+Stuck:
+- N/A
+
+Heads up:
+- Full e2e elaboration/run is not expected yet because `npe_top.sv` and missing `npe_pkg.sv` params such as `EXT_AW`, `MMEM_AW`, and `NMEM_AW` still need to land.
+
 ## Week 5
 Done:
 - j782yang:
@@ -44,9 +76,50 @@ Done:
   - RTL lint fixes: resolved the committed merge-conflict markers in npe_pkg.sv (3 regions; restored ELEM_W/ACC_W, SREG_W/NUM_SREGS), fixed the stray/missing 
   semicolons and unclosed-if parse errors in handshake_if.sv, pwl_unit.sv, vrf.sv; merged to master, unblocking tree-wide Verilator parsing.
   - Reported the remaining semantic lint errors to the owners (FRAC/sat16/DATA_W/VR_WIDTH, plus the missing MMU/mem npe_pkg constants) with exact file:line
+- akhatgar:
+  - Completed and merged `microasm.py` v1.1 to `master`.
+  - Added LSU region tags:
+    - `@s0`
+    - `@s1`
+    - `@dst`
+    - `@prm`
+    - `@prm2`
+  - These tags tell the MPC which ISA operand region a transfer addresses.
+  - Added the `?res` bundle prefix so layernorm fused-residual bundles can be skipped when `RESIDUAL_EN` is off.
+  - Added requantize shifts on `VMUL` / `SMUL`:
+    - softmax shift = 15
+    - layernorm shifts = 8 / 23
+  - Updated the fixed-point math so it stays in Q8.8 instead of saturating.
+  - Updated all five microprograms to the new syntax:
+    - `gelu.mprog`
+    - `softmax.mprog`
+    - `layernorm.mprog`
+    - `vadd.mprog`
+    - `copy.mprog`
+  - Verified the microprograms assemble cleanly.
+  - Confirmed dispatch layout is unchanged:
+    - `GELU @ 0`
+    - `SOFTMAX @ 16`
+    - `LAYERNORM @ 32`
+    - `VADD @ 64`
+    - `COPY @ 80`
+  - Confirmed full software suite is passing:
+    - 54 / 54 tests green.
+  - The microprogram bundle format is now frozen on `master` for Zobe’s `mpc.sv` implementation.
 
 Still going:
-- N/A
+- akhatgar:
+  - Reconciling `nvu_model.py` softmax/layernorm integer semantics with the new requantize shifts so golden and RTL agree bit-for-bit.
+  - `test_nvu_funcs` in Week 6 will be the arbiter for RTL/golden agreement.
+  - Week 6 compiler work:
+    - `assembler.py`
+    - `encoder_program.py`
+  - These are already written and verified against `master`.
+  - Current seq-16 generation produces:
+    - 234 instructions
+    - `golden.npz`
+    - `manifest.json`
+  - These will be pushed with the build artifacts next week.
 
 Stuck:
 - guneet.matharu:
