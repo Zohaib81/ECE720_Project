@@ -10,6 +10,11 @@
 #   make TEST=adder_tree    # mmu/adder_tree
 #   make TEST=mac           # mmu/mac
 #   make TEST=pe            # mmu/pe
+#   make TEST=pwl           # nvu/pwl_unit (via tb_pwl wrapper, all 3 tables)
+#   make TEST=vrf           # nvu/vrf
+#   make TEST=srf           # nvu/srf
+#   make TEST=scu           # nvu/scu
+#   make TEST=permute       # nvu/vcu_permute
 #   make clean
 # Waveform: dump.vcd (open in gtkwave) via --trace.
 # =====================================================================
@@ -24,23 +29,25 @@ RTL_COMMON := ../../rtl/common
 TEST ?= alu
 
 # --- NVU compute blocks (8 lanes x 16-bit, golden inline in the test) ---
+# These import npe_pkg (their W/LANES defaults come from MMEM_WIDTH/VRWIDTH),
+# so the package must compile first; -G still overrides the defaults.
 ifeq ($(TEST),alu)
-  VERILOG_SOURCES := $(RTL_NVU)/vcu_alu.sv
+  VERILOG_SOURCES := $(RTL_COMMON)/npe_pkg.sv $(RTL_NVU)/vcu_alu.sv
   TOPLEVEL        := vcu_alu
   MODULE          := test_vcu_alu
   COMPILE_ARGS    += -GLANES=8 -GW=16
 else ifeq ($(TEST),reduce)
-  VERILOG_SOURCES := $(RTL_NVU)/vcu_reduce.sv
+  VERILOG_SOURCES := $(RTL_COMMON)/npe_pkg.sv $(RTL_NVU)/vcu_reduce.sv
   TOPLEVEL        := vcu_reduce
   MODULE          := test_vcu_reduce
   COMPILE_ARGS    += -GLANES=8 -GW=16
 else ifeq ($(TEST),mult)
-  VERILOG_SOURCES := $(RTL_NVU)/vcu_mult.sv
+  VERILOG_SOURCES := $(RTL_COMMON)/npe_pkg.sv $(RTL_NVU)/vcu_mult.sv
   TOPLEVEL        := vcu_mult
   MODULE          := test_vcu_mult
   COMPILE_ARGS    += -GLANES=8 -GW=16
 else ifeq ($(TEST),shift)
-  VERILOG_SOURCES := $(RTL_NVU)/vcu_shift.sv
+  VERILOG_SOURCES := $(RTL_COMMON)/npe_pkg.sv $(RTL_NVU)/vcu_shift.sv
   TOPLEVEL        := vcu_shift
   MODULE          := test_vcu_shift
   COMPILE_ARGS    += -GLANES=8 -GW=16
@@ -61,8 +68,38 @@ else ifeq ($(TEST),pe)
   VERILOG_SOURCES := $(RTL_COMMON)/npe_pkg.sv $(RTL_MMU)/adder_tree.sv $(RTL_MMU)/mac.sv $(RTL_MMU)/pe.sv
   TOPLEVEL        := pe
   MODULE          := test_pe
+
+# --- NVU register files / scalar unit (flat ports, sized from npe_pkg) ---
+else ifeq ($(TEST),vrf)
+  VERILOG_SOURCES := $(RTL_COMMON)/npe_pkg.sv $(RTL_NVU)/vrf.sv
+  TOPLEVEL        := vrf
+  MODULE          := test_vrf
+else ifeq ($(TEST),srf)
+  VERILOG_SOURCES := $(RTL_COMMON)/npe_pkg.sv $(RTL_NVU)/srf.sv
+  TOPLEVEL        := srf
+  MODULE          := test_srf
+else ifeq ($(TEST),scu)
+  VERILOG_SOURCES := $(RTL_COMMON)/npe_pkg.sv $(RTL_NVU)/scu.sv
+  TOPLEVEL        := scu
+  MODULE          := test_scu
+
+# vcu_permute imports npe_pkg (W=MMEM_WIDTH, LANES=VRWIDTH/W by default)
+else ifeq ($(TEST),permute)
+  VERILOG_SOURCES := $(RTL_COMMON)/npe_pkg.sv $(RTL_NVU)/vcu_permute.sv
+  TOPLEVEL        := vcu_permute
+  MODULE          := test_vcu_permute
+  COMPILE_ARGS    += -GLANES=8 -GW=16
+
+# pwl_unit has handshake_if ports -> drive it through the flat tb_pwl wrapper.
+# It $readmemh's the tables from the sim run dir, so copy them in before building.
+else ifeq ($(TEST),pwl)
+  VERILOG_SOURCES := $(RTL_COMMON)/npe_pkg.sv $(RTL_COMMON)/handshake_if.sv \
+                     $(RTL_NVU)/pwl_unit.sv tb_pwl.sv
+  TOPLEVEL        := tb_pwl
+  MODULE          := test_pwl_unit
+  $(shell cp ../../sw/sim/tables/*.hex .)
 else
-  $(error unknown TEST '$(TEST)' — use alu, reduce, mult, shift, adder_tree, mac, or pe)
+  $(error unknown TEST '$(TEST)' — use alu, reduce, mult, shift, adder_tree, mac, pe, pwl, vrf, srf, scu, or permute)
 endif
 
 EXTRA_ARGS += --trace
