@@ -380,9 +380,6 @@ module mpc
         lsu_req_valid = 1'b0;
         lsu_req_load  = 1'b0;
         lsu_req_store = 1'b0;
-        // FIX: direct 2-bit cast -- lsu_slot_mem is already mem_id_e width;
-        //      the previous code prepended a spurious zero bit making a 3-bit
-        //      value which is an incorrect type for mem_id_e (2-bit enum).
         lsu_mem_sel   = mem_id_e'(lsu_slot_mem);
         lsu_vrf_reg   = '0;
         lsu_region    = '0;
