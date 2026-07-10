@@ -73,7 +73,8 @@ module scu
     logic [23:0] quo_comb; // Updated quotient with newly generated bit
 
     // SMUL datapath signals
-    logic signed [PROD_W-1:0] prod; // Full-precision multiply result (32-bit * 32-bit --> 64-bit product)
+    logic signed [PROD_W-1:0] prod; // Full-precision multiply result (ex: 32-bit * 32-bit --> 64-bit product)
+    logic signed [PROD_W-1:0] rounding_const; // signed rounding offset --> round-half-up should add a signed rounding constant (half of the scaling divisor) before rounding
     logic signed [PROD_W-1:0] rounded; // Rounded/scaled result before saturation/truncation
     logic signed [SCALAR_W-1:0] smul_sat;
 
@@ -114,8 +115,11 @@ module scu
     // SMUL combinational datapath
     // Computes: out = sat_scalar(round_half_up((a * b) / 2^shamt))
     always_comb begin
-        // Full-precision multiply: 64-bit * 64-bit --> 128-bit product
+        // Full-precision signed multiply: 64-bit * 64-bit --> 128-bit product
         prod = $signed(a) * $signed(b);
+        
+        // Default rounding offset
+        rounding_const = '0;
 
         // No scaling shift
         if (shamt == 0) begin
@@ -123,9 +127,12 @@ module scu
         
         // Scaling shift with round-half-up
         end else begin
-            // (prod + ({{(PROD_W-1){1'b0}}, 1'b1} <<< (shamt - 1))) adds the rounding offset
-            // >>> shamt is scaling using arithmetic right shift
-            rounded = (prod + ({{(PROD_W-1){1'b0}}, 1'b1} <<< (shamt - 1))) >>> shamt;
+            
+            // Add rounding_const (2^*shamt-1) to the product before applying the scaling shift
+            rounding_const = $signed({{(PROD_W-1){1'b0}}, 1'b1}) <<< (shamt - 1);
+
+            // >>> shamt is scaling using arithmetic right shift to preserve the sign for negative products
+            rounded = (prod + rounding_const) >>> shamt;
         end
 
         // Saturate scaled result into scalar width
