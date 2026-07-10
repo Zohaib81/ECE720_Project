@@ -14,7 +14,7 @@ module vrf (
   
   input logic [ADDRWIDTH-1:0] vec_r_addr,
   input logic [ADDRWIDTH-1:0] vec_w_addr,
-  input logic [VR_WIDTH-1:0]  vec_w_data,
+  input logic [VRWIDTH-1:0]  vec_w_data,
   input logic                 wen,
   
   output logic [VRWIDTH-1:0]  vec_r_data
@@ -26,11 +26,11 @@ module vrf (
 // - Allow for simultaneous reads and writes
 //===========================================
 
-logic [VR_WIDTH-1:0] vec_regFile [0:ADDRWIDTH-1]; // Initialize register memory
+logic [ADDRWIDTH-1:0] vec_regFile [0:VRWIDTH-1]; // Initialize register memory
 
 // Initialize all registers with 0 value - no need for reset signal
 initial begin
-  for (int i = 0; i < ADDRWIDTH; i++)
+  for (int i = 0; i < VRWIDTH; i++)
     vec_regFile[i] <= '0;
 end
 

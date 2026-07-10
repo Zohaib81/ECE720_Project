@@ -36,10 +36,10 @@ module pwl_unit # (
   /* Memory registers storing .hex files which store # segments, knot samples, nodal values, and segment slopes needed for
      function approximation. mem_pwl is the active memory being used for computation, chosen by fn_sel from MPC
   */
-  logic [PWL_MEM_DEPTH-1:0] mem_gelu;
-  logic [PWL_MEM_DEPTH-1:0] mem_exp;
-  logic [PWL_MEM_DEPTH-1:0] mem_rsqrt;
-  logic [PWL_MEM_DEPTH-1:0] mem_pwl;
+  logic [ELEM_W-1:0] mem_gelu  [PWL_MEM_DEPTH-1:0];
+  logic [ELEM_W-1:0] mem_exp   [PWL_MEM_DEPTH-1:0];
+  logic [ELEM_W-1:0] mem_rsqrt [PWL_MEM_DEPTH-1:0];
+  logic [ELEM_W-1:0] mem_pwl   [PWL_MEM_DEPTH-1:0];
   
   // Read in .hex files
   initial begin
@@ -122,7 +122,7 @@ module pwl_unit # (
     else if (y_wide < -32768) 
       y_sat = -32768;
     else
-      y_sat = y_wide[DATA_W-1:0];
+      y_sat = y_wide[ELEM_W-1:0];
   end
   
   // Step 4: Register outputs (1-cycle latency)

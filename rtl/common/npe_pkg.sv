@@ -16,12 +16,16 @@ package npe_pkg;
 // Defining Global Parameters & TypeDefs
 //=======================================
 
+// Lanes
+  localparam int LANES = 8;
+
 // MMU
   localparam int NUM_PE      = 128; // Number of Processing Elements (PEs)
   localparam int NUM_PE_SIM  = 8; // Smaller sample for faster simulation in RTL
   localparam int MACS_PER_PE = 16; // Number of Multiply and Accumulate Units (MACs) Per PE
   localparam int NUM_MULT    = NUM_PE * MACS_PER_PE; // Total number of multiplications
   localparam int ELEM_W      = 16;
+  localparam int VEC_W       = 16;
   localparam int ACC_W       = 48;
 
 // NVU
@@ -40,6 +44,7 @@ word (2*PWL_MAX_SEGMENTS+3) -> (3*PWL_MAX_SEGMENTS+2): slope[0,...,PWL_MAX_SEGME
 */
   localparam int PWL_MAX_SEGMENTS = 16; // Max Allowed Non-Uniform Sections Per Function
   localparam int PWL_MEM_DEPTH = 3 * PWL_MAX_SEGMENTS + 3; // 3 x 32 + 3(1) = 99
+  localparam int FRAC = 8;
   
   // Non-Linear Functions
   typedef enum logic [1:0] {
@@ -68,6 +73,16 @@ word (2*PWL_MAX_SEGMENTS+3) -> (3*PWL_MAX_SEGMENTS+2): slope[0,...,PWL_MAX_SEGME
 // Data Widths
   localparam int MMU_WIDTH = 16;
   localparam int MMEM_WIDTH = 16;
+  
+// MPC
+  localparam int PROG_DEPTH = 512;
+  
+// Memory Address Widths
+  localparam int EXT_AW = 24;
+  localparam int MIB_AW = 22;
+  localparam int MMEM_AW = 19;
+  localparam int NMEM_AW = 19;
+  localparam int BUS_ELEMS = 8;
 
 // dtype codes / NVU Widths
   typedef enum logic [1:0] {
@@ -152,9 +167,22 @@ word (2*PWL_MAX_SEGMENTS+3) -> (3*PWL_MAX_SEGMENTS+2): slope[0,...,PWL_MAX_SEGME
   // *dtypes defined above*
   
   // Flag specific fields (in another module, can do instr.flags["FLAG_PARAM"] to get specific flag bit
-  localparam int FLAG_BIAS_EN     = 0; 
-  localparam int FLAG_TRANSPOSE_B = 1;
-  localparam int FLAG_SCALE_EN    = 2;
-  localparam int FLAG_ACC_EN      = 3;
+  localparam int FLG_BIAS         = 0; 
+  localparam int TRANSPOSE        = 1;
+  localparam int SCALE            = 2;
+  localparam int ACC              = 3;
   localparam int FLAG_RESIDUAL_EN = 4;
+  
+   // saturate a wide signed value to ELEM_W bits
+  function automatic logic signed [15:0] sat16(input logic signed [47:0] x);
+    if (x > 48'sd32767)       sat16 = 16'sd32767;
+    else if (x < -48'sd32768) sat16 = -16'sd32768;
+    else                      sat16 = x[15:0];
+  endfunction
+
+  function automatic logic signed [31:0] sat32(input logic signed [47:0] x);
+    if (x > 48'sd2147483647)       sat32 = 32'sd2147483647;
+    else if (x < -48'sd2147483648) sat32 = -32'sd2147483648;
+    else                           sat32 = x[31:0];
+    
 endpackage
