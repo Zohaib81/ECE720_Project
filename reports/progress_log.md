@@ -10,6 +10,44 @@ Tools: -
 
 # Progress Log
 
+Short weekly notes, newest on top. Detailed task state lives in GitLab issues/board.
+
+
+## Week 6
+Done:
+- sean.hua:
+  - Added the top-level e2e cocotb wrapper:
+    - `testing/integration/tb_npe.sv`
+  - Added the e2e Makefile:
+    - `testing/e2e/Makefile`
+  - `tb_npe.sv` wraps the planned `npe_top.sv` interface and exposes:
+    - `clk`
+    - `rst_n`
+    - `start`
+    - `halted`
+    - `instr_count`
+    - external memory debug read ports
+    - MMEM debug read ports
+    - NMEM debug read ports
+  - Passed generated file parameters through the wrapper for:
+    - `program.hex`
+    - `ext_mem.hex`
+    - `nvu_prog.hex`
+    - GELU / EXP / RSQRT PWL tables
+  - Staged the e2e infrastructure ahead of the finalized `npe_top.sv` implementation
+  - Fixed an `SMUL` signedness bug in `rtl/nvu/scu.sv`.
+  - Updated the SCU `SMUL` rounding path so the round-half-up offset is explicitly signed before being added to the signed product.
+  - Fixed the case where a negative `SMUL` product could be interpreted as a huge unsigned value and incorrectly saturate to max positive.
+
+Still going:
+- N/A
+
+Stuck:
+- N/A
+
+Heads up:
+- Full e2e elaboration/run is not expected yet because `npe_top.sv` and missing `npe_pkg.sv` params such as `EXT_AW`, `MMEM_AW`, and `NMEM_AW` still need to land.
+
 ## Week 5
 Done:
 - j782yang:
@@ -36,22 +74,109 @@ Done:
   - Confirmed `encoder_program.py` is not present yet in Week 5 and is expected during Week 6.
   - Confirmed `lsu.sv` remains unchanged this week; LSU integration will be checked once `mpc.sv` / `nvu_top.sv` are done.
 - guneet.matharu:
-  - Built the integration test harness under testing/integration/: a Makefile with gelu and mmu_matmul targets, a flat SV wrapper (tb_pwl_unit.sv) 
-  that re-exposes pwl_unit's interface ports so cocotb can reach them, and a reusable valid/ready driver (testing/common/handshake.py).
-  - GELU path integration test (test_gelu_path.py) — sweeps Q8.8 inputs through the PWL unit, checks each output bit-exact against sw/sim/pwl_fixed.py (atol=0).
-  - MMU matmul integration test (test_mmu_matmul.py) — testbench impersonates the MIB/MMEM memories, drives a MATMUL command, captures MMEM writes, 
-  and compares to sw/sim/mmu_model.py (atol=0), sized down to NUM_PE=8 for sim.
-  - RTL lint fixes: resolved the committed merge-conflict markers in npe_pkg.sv (3 regions; restored ELEM_W/ACC_W, SREG_W/NUM_SREGS), fixed the stray/missing 
-  semicolons and unclosed-if parse errors in handshake_if.sv, pwl_unit.sv, vrf.sv; merged to master, unblocking tree-wide Verilator parsing.
-  - Reported the remaining semantic lint errors to the owners (FRAC/sat16/DATA_W/VR_WIDTH, plus the missing MMU/mem npe_pkg constants) with exact file:line
+  - Completed unit-test backfill for implemented RTL blocks.
+  - Added five new cocotb unit tests:
+    - `test_pwl_unit.py`
+      - sweeps Q8.8 inputs through the PWL unit for GELU / EXP / RSQRT
+      - checks bit-exact output against `sw/sim/pwl_fixed.eval_fixed` with `atol=0`
+    - `test_vrf.py`
+      - tests registered read behavior with 1-cycle latency
+      - tests synchronous write behavior
+      - verifies the read-before-write property needed by MPC sequencing
+    - `test_srf.py`
+      - tests dual combinational read ports and synchronous write
+      - verifies behavior against a Python shadow model
+    - `test_scu.py`
+      - tests `SADD`
+      - tests `SMUL` round-half-up and saturation with `shamt = 0, 8, 23`
+      - tests the multi-cycle `SDIV` restoring divider
+      - tests the divide-by-nonpositive guard
+    - `test_vcu_permute.py`
+      - tests `ROTL`, `ROTR`, and `REV`
+      - exhaustively checks every rotate amount
+  - Added `tb_pwl.sv`, a flat testbench wrapper for `pwl_unit`.
+    - This re-exposes the `handshake_if` interface as plain top-level ports so cocotb/Verilator can drive and observe the PWL unit.
+  - Extended `testing/unit/Makefile` with five new unit-test targets:
+    - `pwl`
+    - `vrf`
+    - `srf`
+    - `scu`
+    - `permute`
+  - Added staging of frozen `.hex` tables into the simulation run directory for `pwl_unit` `$readmemh`.
+  - Fixed a latent Makefile regression:
+    - VCU blocks now import `npe_pkg.sv`, but the old `alu`, `reduce`, `mult`, and `shift` targets did not list the package as a compile source.
+    - Added `npe_pkg.sv` to all VCU unit-test targets.
+  - Updated `testing/scripts/run_unit.sh` to run the full suite of 12 unit tests.
+  - Ran the full unit-test suite against latest `master`:
+    - 9 / 12 tests passing
+  - Found a real RTL simulation bug in `scu.sv`:
+    - `SMUL` signedness bug causes negative products to saturate to `2^63 - 1`
+    - reported the issue to Sean
+  - Reported additional RTL/package issues to owners:
+    - missing `npe_pkg.sv` symbols
+    - `PWL_MEM_DEPTH` / `PWL_MAX_SEGMENTS` truncating frozen tables
+    - `NUM_PE` simulation sizing issue
+    - `pwl_unit` table-decode bug
+    - `vrf` register-file depth bug
+    - `vcu.sv` `VMUL` requantize issue
+- akhatgar:
+  - Completed and merged `microasm.py` v1.1 to `master`.
+  - Added LSU region tags:
+    - `@s0`
+    - `@s1`
+    - `@dst`
+    - `@prm`
+    - `@prm2`
+  - These tags tell the MPC which ISA operand region a transfer addresses.
+  - Added the `?res` bundle prefix so layernorm fused-residual bundles can be skipped when `RESIDUAL_EN` is off.
+  - Added requantize shifts on `VMUL` / `SMUL`:
+    - softmax shift = 15
+    - layernorm shifts = 8 / 23
+  - Updated the fixed-point math so it stays in Q8.8 instead of saturating.
+  - Updated all five microprograms to the new syntax:
+    - `gelu.mprog`
+    - `softmax.mprog`
+    - `layernorm.mprog`
+    - `vadd.mprog`
+    - `copy.mprog`
+  - Verified the microprograms assemble cleanly.
+  - Confirmed dispatch layout is unchanged:
+    - `GELU @ 0`
+    - `SOFTMAX @ 16`
+    - `LAYERNORM @ 32`
+    - `VADD @ 64`
+    - `COPY @ 80`
+  - Confirmed full software suite is passing:
+    - 54 / 54 tests green.
+  - The microprogram bundle format is now frozen on `master` for Zobe’s `mpc.sv` implementation.
 
 Still going:
-- N/A
+- akhatgar:
+  - Reconciling `nvu_model.py` softmax/layernorm integer semantics with the new requantize shifts so golden and RTL agree bit-for-bit.
+  - `test_nvu_funcs` in Week 6 will be the arbiter for RTL/golden agreement.
+  - Week 6 compiler work:
+    - `assembler.py`
+    - `encoder_program.py`
+  - These are already written and verified against `master`.
+  - Current seq-16 generation produces:
+    - 234 instructions
+    - `golden.npz`
+    - `manifest.json`
+  - These will be pushed with the build artifacts next week.
 
 Stuck:
 - guneet.matharu:
-  - Both integration tests are build-ahead: they can't run until npe_pkg gains the MMU/mem constants (MIB_AW, MMEM_AW, EXT_AW, BUS_ELEMS, LANES) and FRAC/DATAW, and the FLG* vs FLAG_*_EN flag names are reconciled (@zsaghir / @j782yang).
-  - First green run of each test needs a one-time timing calibration against the waveform (MIB-server / output-register timing).
+  - `pwl` and `vrf` tests fail to build because `npe_pkg.sv` is missing package constants:
+    - `FRAC`
+    - `DATA_W`
+    - `VEC_W`
+  - `pwl_unit.sv` table memories are declared as packed vectors but indexed as words.
+  - `vrf.sv` has a `VR_WIDTH` typo and register-file depth issue.
+  - `scu` test fails on the `SMUL` signedness bug in `scu.sv`.
+  - Week 4 integration tests remain build-ahead:
+    - GELU path integration test
+    - MMU matmul integration test
+  - These are still gated on missing `npe_pkg.sv` symbols and related RTL/package fixes.
 
 ## Week 4
 Done:
@@ -80,17 +205,39 @@ Done:
   - Confirmed fixed-point encoder tracks the FP32 reference at cosine similarity greater than `0.995`.
   - Software test suite reached 54 passing tests.
   - Merged Week 4 software work to `master` after syncing on top of latest `interfaces.md` changes with no conflicts.
-
 - guneet.matharu:
   - Fixed the CI/unit-test script setup so the lint/unit-test script now runs properly.
   - Merged the CI script fix to `master`.
-  - Flagged remaining lint errors blocking the CI lint stage:
-    - `mmu_pipeline.sv`: `FRAC` undefined.
-    - `mmu_pipeline.sv`: `sat16` undefined.
-    - `pwl_unit.sv`: `FRAC` undefined.
-    - `pwl_unit.sv`: `DATA_W` undefined.
-    - `vrf.sv`: `VR_WIDTH` undefined.
-
+  - Built the integration test harness under `testing/integration/`:
+    - Makefile targets for `gelu` and `mmu_matmul`
+    - flat SystemVerilog wrapper `tb_pwl_unit.sv`
+    - reusable valid/ready driver `testing/common/handshake.py`
+  - Added GELU path integration test:
+    - `test_gelu_path.py`
+    - sweeps Q8.8 inputs through the PWL unit
+    - checks bit-exact output against `sw/sim/pwl_fixed.py` with `atol=0`
+  - Added MMU matmul integration test:
+    - `test_mmu_matmul.py`
+    - testbench impersonates MIB/MMEM memories
+    - drives a MATMUL command
+    - captures MMEM writes
+    - compares against `sw/sim/mmu_model.py` with `atol=0`
+    - sized down to `NUM_PE=8` for simulation
+  - Fixed RTL parse/lint issues that were blocking tree-wide Verilator parsing:
+    - resolved committed merge-conflict markers in `npe_pkg.sv`
+    - restored `ELEM_W` / `ACC_W`
+    - restored `SREG_W` / `NUM_SREGS`
+    - fixed stray/missing semicolons
+    - fixed unclosed-if parse errors in:
+      - `handshake_if.sv`
+      - `pwl_unit.sv`
+      - `vrf.sv`
+  - Reported remaining semantic lint errors to owners with exact file/line references:
+    - `FRAC`
+    - `sat16`
+    - `DATA_W`
+    - `VR_WIDTH`
+    - missing MMU/memory `npe_pkg.sv` constants
 - j782yang:
   - Built the MMU memory fabric:
     - `ext_mem_model.sv`
@@ -108,7 +255,6 @@ Done:
     - accumulation flag support
   - Committed Week 4 MMU work to `rtl-mmu/j782yang/week4`.
   - Merged Week 4 MMU work to `master`.
-
 - sean.hua:
   - Implemented `rtl/nvu/lsu.sv`.
   - Aligned `lsu.sv` with the updated `interfaces.md` LSU boundaries:
@@ -159,6 +305,18 @@ Still going:
   - Prepare for any LSU adjustments required by integration testing.
 
 Stuck:
+- guneet.matharu:
+  - Week 4 integration tests remain build-ahead because they cannot run until shared package/memory constants are added to `npe_pkg.sv`:
+    - `MIB_AW`
+    - `MMEM_AW`
+    - `EXT_AW`
+    - `BUS_ELEMS`
+    - `LANES`
+    - `FRAC`
+    - `DATA_W`
+  - `FLG_*` versus `FLAG_*_EN` flag names still need to be reconciled.
+  - First green run of each integration test will need one-time timing calibration against the waveform.
+
 - CI:
   - CI lint stage is still failing due to undefined shared parameters/functions across MMU/NVU modules:
     - `FRAC`
@@ -284,7 +442,6 @@ Stuck:
   - GitLab pipeline is still in bring-up.
   - Lint-stage failure / runner timeout is targeted for Week 4 resolution.
 
-Short weekly notes, newest on top. Detailed task state lives in GitLab issues/board.
 ## Week 2
 Done:
 - zsaghir:
