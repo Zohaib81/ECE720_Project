@@ -17,6 +17,11 @@
 // Tested by:   testing/integration/test_nvu.py (L5 integration)
 // Tools:       verilator, cocotb, gtkwave
 // =====================================================================
+//
+// Fix: VMUL now does shift-then-saturate instead of saturate-only.
+//      microasm.py documents: "product >>> k, then sat16".
+//      imm is now registered (imm_q) so it aligns with the 1-cycle
+//      registered mult_y output from vcu_mult.
 
 module vcu
     import npe_pkg::*;
@@ -39,25 +44,24 @@ module vcu
     input  logic        vs1_is_scalar, // 1 = broadcast srf_rdata to b lanes
 
     // Operand data (pre-fetched by nvu_top from VRF/SRF)
-    input  logic signed [W-1:0]      vs0_data [LANES],   // source 0 vector
-    input  logic signed [W-1:0]      vs1_data [LANES],   // source 1 vector
-    input  logic signed [SREG_W-1:0] srf_rdata,          // scalar operand
+    input  logic signed [W-1:0]      vs0_data [LANES],
+    input  logic signed [W-1:0]      vs1_data [LANES],
+    input  logic signed [SREG_W-1:0] srf_rdata,
 
     // Result outputs
-    output logic signed [W-1:0]      vd_data  [LANES],   // vector result -> VRF
-    output logic                     vd_valid,            // VRF write enable
-    output logic signed [SREG_W-1:0] srf_wdata,          // scalar result -> SRF
-    output logic                     srf_we,              // SRF write enable
+    output logic signed [W-1:0]      vd_data  [LANES],
+    output logic                     vd_valid,
+    output logic signed [SREG_W-1:0] srf_wdata,
+    output logic                     srf_we,
 
-    // PWL unit handshake interfaces (exposed so nvu_top can wire
-    // the shared clk/rst through handshake_if instances)
-    handshake_if.producer  pwl_x_if,   // VCU -> pwl_unit  (DATA_WIDTH=W)
-    handshake_if.consumer  pwl_y_if    // pwl_unit -> VCU  (DATA_WIDTH=W)
+    // PWL unit handshake interfaces
+    handshake_if.producer  pwl_x_if,
+    handshake_if.consumer  pwl_y_if
 );
 
-    // ------------
+    // ----------------------------------------------------------------
     // VCU op codes
-    // ------------
+    // ----------------------------------------------------------------
     localparam logic [3:0] VCU_NOP        = 4'h0;
     localparam logic [3:0] VCU_VADD       = 4'h1;
     localparam logic [3:0] VCU_VSUB       = 4'h2;
@@ -71,47 +75,44 @@ module vcu
     localparam logic [3:0] VCU_VPERMUTE   = 4'hA;
     localparam logic [3:0] VCU_VNONLINEAR = 4'hB;
 
-    // --------------
+    // ----------------------------------------------------------------
     // ALU op mapping
-    // --------------
-    localparam logic [2:0] ALU_ADD  = 3'd0;
-    localparam logic [2:0] ALU_SUB  = 3'd1;
-    localparam logic [2:0] ALU_MIN  = 3'd2;
-    localparam logic [2:0] ALU_MAX  = 3'd3;
-    localparam logic [2:0] ALU_EQ   = 3'd4;
-    localparam logic [2:0] ALU_GT   = 3'd5;
+    // ----------------------------------------------------------------
+    localparam logic [2:0] ALU_ADD = 3'd0;
+    localparam logic [2:0] ALU_SUB = 3'd1;
+    localparam logic [2:0] ALU_MIN = 3'd2;
+    localparam logic [2:0] ALU_MAX = 3'd3;
+    localparam logic [2:0] ALU_EQ  = 3'd4;
+    localparam logic [2:0] ALU_GT  = 3'd5;
 
-    // -----------------------------------------------------------
-    // Scalar broadcast: if vs1_is_scalar, fill all lanes with
-    // srf_rdata[W-1:0] so sub-blocks see a uniform vector operand
-    // -----------------------------------------------------------
+    // ----------------------------------------------------------------
+    // Scalar broadcast
+    // ----------------------------------------------------------------
     logic signed [W-1:0] b_lanes [LANES];
 
     always_comb begin
-        for (int i = 0; i < LANES; i++) begin
+        for (int i = 0; i < LANES; i++)
             b_lanes[i] = vs1_is_scalar ? srf_rdata[W-1:0] : vs1_data[i];
-        end
     end
 
-    // ---------------------------------------------------------------
-    // Sub-block enable signals (only the selected block is activated)
-    // ---------------------------------------------------------------
-    logic alu_valid, mult_valid, shift_valid,
-          reduce_valid, permute_valid;
+    // ----------------------------------------------------------------
+    // Sub-block enable signals
+    // ----------------------------------------------------------------
+    logic alu_valid, mult_valid, shift_valid, reduce_valid, permute_valid;
 
     always_comb begin
-        alu_valid    = in_valid && (vcu_op inside {VCU_VADD, VCU_VSUB,
-                                                   VCU_VMIN, VCU_VMAX,
-                                                   VCU_VCMP});
-        mult_valid   = in_valid && (vcu_op == VCU_VMUL);
-        shift_valid  = in_valid && (vcu_op == VCU_VSHIFT);
-        reduce_valid = in_valid && (vcu_op inside {VCU_VREDSUM, VCU_VREDMAX});
+        alu_valid     = in_valid && (vcu_op inside {VCU_VADD, VCU_VSUB,
+                                                    VCU_VMIN, VCU_VMAX,
+                                                    VCU_VCMP});
+        mult_valid    = in_valid && (vcu_op == VCU_VMUL);
+        shift_valid   = in_valid && (vcu_op == VCU_VSHIFT);
+        reduce_valid  = in_valid && (vcu_op inside {VCU_VREDSUM, VCU_VREDMAX});
         permute_valid = in_valid && (vcu_op == VCU_VPERMUTE);
     end
 
-    // -----------------
+    // ----------------------------------------------------------------
     // ALU opcode decode
-    // -----------------
+    // ----------------------------------------------------------------
     logic [2:0] alu_op;
     always_comb begin
         case (vcu_op)
@@ -119,14 +120,14 @@ module vcu
             VCU_VSUB: alu_op = ALU_SUB;
             VCU_VMIN: alu_op = ALU_MIN;
             VCU_VMAX: alu_op = ALU_MAX;
-            VCU_VCMP: alu_op = ALU_GT;  // signed compare: a > b
+            VCU_VCMP: alu_op = ALU_GT;
             default:  alu_op = ALU_ADD;
         endcase
     end
 
-    // ---------------------
-    // vcu_alu instantiation
-    // ---------------------
+    // ----------------------------------------------------------------
+    // vcu_alu
+    // ----------------------------------------------------------------
     logic signed [W-1:0] alu_y [LANES];
     logic                alu_out_valid;
 
@@ -141,10 +142,9 @@ module vcu
         .out_valid(alu_out_valid)
     );
 
-    // -------------------------------------------------------------------
-    // vcu_mult instantiation
-    // VMUL produces 2*W-bit results; saturated back to W before VRF write
-    // -------------------------------------------------------------------
+    // ----------------------------------------------------------------
+    // vcu_mult — produces full 2*W-bit result, registered (1-cycle)
+    // ----------------------------------------------------------------
     logic signed [OUT_W-1:0] mult_y [LANES];
     logic                    mult_out_valid;
 
@@ -158,42 +158,48 @@ module vcu
         .out_valid(mult_out_valid)
     );
 
-    // Saturate 2*W mult result to W bits for VRF writeback
-    logic signed [W-1:0] mult_sat [LANES];
+    // ----------------------------------------------------------------
+    // VMUL: shift-then-saturate  (fixes saturate-only bug)
+    //
+    // vcu_mult has 1-cycle registered output, so mult_y arrives one
+    // cycle after imm was presented to the VCU. imm_q (registered
+    // alongside op_q below) aligns the shift amount with mult_y.
+    //
+    // Sequence (matches microasm.py: "product >>> k, then sat16"):
+    //   1. mult_shifted = mult_y >>> imm_q   (arithmetic right shift)
+    //   2. saturate mult_shifted to W bits
+    // ----------------------------------------------------------------
+    logic signed [OUT_W-1:0] mult_shifted [LANES];
+    logic signed [W-1:0]     mult_sat     [LANES];
 
     always_comb begin
         for (int i = 0; i < LANES; i++) begin
-            if      (mult_y[i] > $signed({{(OUT_W-W){1'b0}}, 1'b0, {(W-1){1'b1}}}))
-                mult_sat[i] = {1'b0, {(W-1){1'b1}}};   // max positive
-            else if (mult_y[i] < $signed({{(OUT_W-W){1'b1}}, 1'b1, {(W-1){1'b0}}}))
-                mult_sat[i] = {1'b1, {(W-1){1'b0}}};   // min negative
-            else
-                mult_sat[i] = mult_y[i][W-1:0];
+            // Step 1: arithmetic right shift by registered shift amount
+            mult_shifted[i] = mult_y[i] >>> imm_q;
+            mult_sat[i] = sat16(48'(mult_shifted[i]));
         end
     end
 
-    // -----------------------
-    // vcu_shift instantiation
-    // -----------------------
+    // ----------------------------------------------------------------
+    // vcu_shift
+    // ----------------------------------------------------------------
     logic signed [W-1:0] shift_y [LANES];
     logic                shift_out_valid;
 
-    // imm[5:0] carries shamt; imm[0] unused for shift direction (always SRA)
-    // MPC always uses VSHIFT for arithmetic right shift per microprog_spec
     vcu_shift #(.W(W), .LANES(LANES)) u_shift (
         .clk      (clk),
         .rst_n    (rst_n),
         .in_valid (shift_valid),
-        .op       (1'b1),               // 1 = SRA (arithmetic right shift)
+        .op       (1'b1),
         .shamt    (imm[$clog2(W)-1:0]),
         .vin      (vs0_data),
         .y        (shift_y),
         .out_valid(shift_out_valid)
     );
 
-    // ------------------------
-    // vcu_reduce instantiation
-    // ------------------------
+    // ----------------------------------------------------------------
+    // vcu_reduce
+    // ----------------------------------------------------------------
     logic signed [OW-1:0] reduce_out;
     logic                 reduce_out_valid;
 
@@ -201,16 +207,15 @@ module vcu
         .clk      (clk),
         .rst_n    (rst_n),
         .in_valid (reduce_valid),
-        .op       (vcu_op == VCU_VREDMAX),  // 0=SUM 1=MAX
+        .op       (vcu_op == VCU_VREDMAX),
         .vin      (vs0_data),
         .out      (reduce_out),
         .out_valid(reduce_out_valid)
     );
 
-    // -------------------------------------------------------
-    // vcu_permute instantiation
-    // imm[1:0] = op (ROTL/ROTR/REV); imm[5:2] = rotate amount
-    // -------------------------------------------------------
+    // ----------------------------------------------------------------
+    // vcu_permute
+    // ----------------------------------------------------------------
     logic signed [W-1:0] permute_y [LANES];
     logic                permute_out_valid;
 
@@ -225,50 +230,46 @@ module vcu
         .out_valid(permute_out_valid)
     );
 
-    // ---------------------------------------------------------------
-    // pwl_unit instantiation (32 parallel lanes, each 16-bit element)
-    // VNONLINEAR: VCU drives pwl_x_if; receives result on pwl_y_if
-    // ---------------------------------------------------------------
-    // Each lane gets its own pwl_unit but shares fn_sel and clk/rst.
-    // nvu_top instantiates 32 pwl_unit instances and wires them to
-    // pwl_x_if / pwl_y_if through lane slicing.
-
-
-    // fn_sel from imm[1:0] for VNONLINEAR
+    // ----------------------------------------------------------------
+    // pwl_unit interface (VNONLINEAR)
+    // ----------------------------------------------------------------
     nlin_fns_e pwl_fn_sel;
     assign pwl_fn_sel = nlin_fns_e'(imm[1:0]);
 
-    // Drive pwl_x_if when VNONLINEAR is active
-    // pwl_x_if carries one full vector (VRWIDTH bits = all 32 lanes packed)
-    assign pwl_x_if.data  = {>>{vs0_data}};  // pack array into flat bits
+    assign pwl_x_if.data  = {>>{vs0_data}};
     assign pwl_x_if.valid = in_valid && (vcu_op == VCU_VNONLINEAR);
-
-    // VCU always ready to accept PWL results (1-cycle registered below)
     assign pwl_y_if.ready = 1'b1;
 
-    // ---------------------------------------------------------------
-    // Result mux: select output from the active sub-block
-    // All sub-blocks have 1-cycle latency -> latch op one cycle for mux
-    // ---------------------------------------------------------------
-    logic [3:0] op_q;       // registered op for output-stage mux
-    logic       valid_q;    // registered in_valid
+    // ----------------------------------------------------------------
+    // Output-stage pipeline register.
+    //
+    // op_q  — registered vcu_op, used to mux the correct sub-block
+    //         result one cycle after the operation was issued.
+    // imm_q — FIX: register imm alongside op_q so the VMUL shift
+    //         amount is aligned with the 1-cycle-delayed mult_y.
+    //         Without this, imm would have already changed by the time
+    //         mult_y is valid, giving a wrong (or zero) shift amount.
+    // ----------------------------------------------------------------
+    logic [3:0] op_q;
+    logic [5:0] imm_q;    // <-- added
+    logic       valid_q;
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             op_q    <= VCU_NOP;
+            imm_q   <= '0;
             valid_q <= 1'b0;
         end else begin
             op_q    <= vcu_op;
+            imm_q   <= imm;       // <-- latch imm one cycle
             valid_q <= in_valid;
         end
     end
 
-    // ---------------------------------------------------------------
-    // VRF write port: vd_data / vd_valid
-    // SRF write port: srf_wdata / srf_we
-    // ---------------------------------------------------------------
+    // ----------------------------------------------------------------
+    // Result mux
+    // ----------------------------------------------------------------
     always_comb begin
-        // Defaults
         vd_data   = '{default: '0};
         vd_valid  = 1'b0;
         srf_wdata = '0;
@@ -283,6 +284,7 @@ module vcu
             end
 
             VCU_VMUL: begin
+                // mult_sat now uses shift-then-saturate (see above)
                 vd_data  = mult_sat;
                 vd_valid = mult_out_valid;
             end
@@ -293,7 +295,6 @@ module vcu
             end
 
             VCU_VREDSUM, VCU_VREDMAX: begin
-                // Result is scalar -> SRF (sign-extend OW to SREG_W)
                 srf_wdata = {{(SREG_W-OW){reduce_out[OW-1]}}, reduce_out};
                 srf_we    = reduce_out_valid;
                 vd_valid  = 1'b0;
@@ -305,11 +306,8 @@ module vcu
             end
 
             VCU_VNONLINEAR: begin
-                // PWL result arrives on pwl_y_if (already registered inside pwl_unit)
-                // Unpack flat VRWIDTH bits back into LANES array
-                for (int i = 0; i < LANES; i++) begin
+                for (int i = 0; i < LANES; i++)
                     vd_data[i] = pwl_y_if.data[i*W +: W];
-                end
                 vd_valid = pwl_y_if.valid;
             end
 
