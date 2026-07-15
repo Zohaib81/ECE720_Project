@@ -69,18 +69,24 @@ An analytical cycle model that estimates MMU and NVU cycle counts from matrix di
 
 ## 3. MMU + memory fabric (j782yang)
 The MMU and memory-control fabric implement the paper's matrix-multiply
-datapath and the buffer movement around it. The MMU is planned as a
-parameterized PE array: each PE contains 16 MAC lanes followed by an adder
-tree, and the full paper configuration is 128 PEs for 2048 multipliers. The
-pipeline follows the paper's five stages: data selection, inner product, adder
-tree reduction, accumulation, and quantization to 16-bit MMEM outputs.
+datapath and the buffer movement around it. As built, the MMU is a
+parameterized PE array (`NUM_PE`=128 PEs of `MACS_PER_PE`=16 MAC lanes, 2048
+multipliers) whose five-stage pipeline — data selection, inner product,
+adder-tree reduction, accumulation, and quantization to 16-bit MMEM outputs —
+lives in `mmu_pipeline.sv`. The MMU control FSM in `mmu_top.sv` streams MATMUL
+tiles with row / column-block / K-chunk addressing and honours the bias,
+transpose, scale, and accumulate flags.
 
-The memory fabric follows Figure 3 of the paper. MRU stages external-memory
-tiles into MIB, the MMU consumes MIB operands and writes MMEM results, the NVU
-reads MMEM and can write data back through MIB or into NMEM, and MWU writes
-final NMEM results back to external memory. The owned memory/control modules
-are MIB, MMEM, NMEM, data permutation, arbitration, MRU, MWU, ICU, and a
-deterministic external-memory model for simulation.
+The memory fabric follows Figure 3 of the paper and is now wired end to end.
+MRU (`mru.sv`) stages external-memory tiles into MIB (`mib.sv`); the MMU
+consumes MIB operands and writes MMEM (`mmem.sv`) results; the NVU reads MMEM
+and writes back through MIB or into the banked NMEM (`nmem.sv`, low-order
+interleaved), with a data-permutation hook (`data_permute.sv`) and NVU/MWU
+arbitration (`arbiter.sv`) on the NMEM port; MWU (`mwu.sv`) drains final NMEM
+results back to external memory. The ICU (`icu.sv`) fetches the compiled
+program, decodes the 8-word instructions, and dispatches each in program order
+to MRU / MWU / MMU / NVU, halting on `OP_HALT`. A deterministic external-memory
+model (`ext_mem_model.sv`) backs simulation.
 
 ## 4. Nonlinear Vector Unit (zsaghir + sean.hua)
 TODO.
