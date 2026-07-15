@@ -12,8 +12,15 @@ package npe_pkg;
   localparam int ACC_W  = 48;
 
   // MMU
-  localparam int NUM_PE      = 128;
-  localparam int NUM_PE_SIM  = 8;
+  localparam int NUM_PE_PAPER = 128;
+  localparam int NUM_PE_SIM   = 8;
+  // Used during simulation to test paper values or for faster sims
+  `ifdef SIM
+      localparam int NUM_PE = NUM_PE_SIM;
+  `else
+      localparam int NUM_PE = NUM_PE_PAPER;
+  `endif
+  
   localparam int MACS_PER_PE = 16;
   localparam int NUM_MULT    = NUM_PE * MACS_PER_PE;
   localparam int MMU_WIDTH   = 16;
