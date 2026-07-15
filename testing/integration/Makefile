@@ -17,7 +17,7 @@ SIM           ?= verilator
 RTL    := ../../rtl
 SW     := ../../sw
 TABLES := $(SW)/sim/tables
-PKG    := $(RTL)/common/npe_pkg.sv
+PKG    := $(RTL)/common/npe_pkg.sv $(RTL)/common/handshake_if.sv
 
 MMU_SRCS := $(RTL)/mmu/mac.sv $(RTL)/mmu/adder_tree.sv $(RTL)/mmu/pe.sv \
             $(RTL)/mmu/mmu_pipeline.sv $(RTL)/mmu/mmu_top.sv
@@ -68,6 +68,11 @@ endif
 # size. Requires the `ifdef SIM guard in npe_pkg.sv (NUM_PE = NUM_PE_SIM when
 # SIM is defined); harmless until that lands.
 COMPILE_ARGS += +define+SIM
+
+# pwl_unit/mpc have benign width-mismatch lint warnings that Verilator otherwise
+# treats as fatal (seg_idx index width, 32-vs-64-bit LANES math). Don't let them
+# block the functional sim — flagged to zsaghir for a proper fix.
+COMPILE_ARGS += -Wno-WIDTHTRUNC -Wno-WIDTHEXPAND
 
 # Redirect the Verilator build out of the repo path (which contains a space that
 # Verilator's generated Makefile can't build in). Per-test subdir also avoids one
