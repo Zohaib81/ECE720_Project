@@ -1,7 +1,7 @@
 // =====================================================================
 // File:        rtl/nvu/pwl_unit.sv
 // Owner:       zsaghir
-// Purpose:     combinational non-uniform PWL lookup/interpolation
+// Purpose:     registered non-uniform PWL lookup/interpolation
 // =====================================================================
 import npe_pkg::*;
 
@@ -15,6 +15,18 @@ module pwl_unit #(
   handshake_if.producer y_if
 );
 
+  // A table holds PWL_MAX_SEGMENTS entries indexed 0..PWL_MAX_SEGMENTS-1.
+  // The count needs to represent PWL_MAX_SEGMENTS itself, while an index does not.
+  localparam int PWL_SEG_IDX_W = (PWL_MAX_SEGMENTS <= 1)
+                               ? 1 : $clog2(PWL_MAX_SEGMENTS);
+  localparam logic [ELEM_W-1:0] PWL_MAX_SEGMENTS_ELEM =
+      ELEM_W'(PWL_MAX_SEGMENTS);
+
+  // Frozen table layout (97 words when PWL_MAX_SEGMENTS=32):
+  //   [0]                         number of valid table entries
+  //   [1 .. N]                    kx[0 .. N-1]
+  //   [1+N .. 1+2N-1]            kv[0 .. N-1]
+  //   [1+2N .. 1+3N-1]           slope[0 .. N-1]
   logic [ELEM_W-1:0] mem_gelu  [0:PWL_MEM_DEPTH-1];
   logic [ELEM_W-1:0] mem_exp   [0:PWL_MEM_DEPTH-1];
   logic [ELEM_W-1:0] mem_rsqrt [0:PWL_MEM_DEPTH-1];
@@ -46,53 +58,52 @@ module pwl_unit #(
     end
   end
 
-  logic [ELEM_W-1:0] num_segs;
-  logic signed [ELEM_W-1:0] kx    [0:PWL_MAX_SEGMENTS];
-  logic signed [ELEM_W-1:0] kv    [0:PWL_MAX_SEGMENTS];
-  logic signed [ELEM_W-1:0] slope [0:PWL_MAX_SEGMENTS];
+  logic [ELEM_W-1:0] num_entries_raw;
+  logic [$clog2(PWL_MAX_SEGMENTS+1)-1:0] num_entries;
+  logic signed [ELEM_W-1:0] kx    [0:PWL_MAX_SEGMENTS-1];
+  logic signed [ELEM_W-1:0] kv    [0:PWL_MAX_SEGMENTS-1];
+  logic signed [ELEM_W-1:0] slope [0:PWL_MAX_SEGMENTS-1];
 
   always_comb begin
-    num_segs = mem_pwl[0];
-    for (int i = 0; i <= PWL_MAX_SEGMENTS; i++) begin
-      kx[i] = $signed(mem_pwl[1 + i]);
-      kv[i] = $signed(mem_pwl[2 + PWL_MAX_SEGMENTS + i]);
-      if (i < PWL_MAX_SEGMENTS)
-        slope[i] = $signed(mem_pwl[3 + 2*PWL_MAX_SEGMENTS + i]);
-      else
-        slope[i] = '0;
+    num_entries_raw = mem_pwl[0];
+    if ($unsigned(num_entries_raw) < 1)
+      num_entries = 1;
+    else if ($unsigned(num_entries_raw) > $unsigned(PWL_MAX_SEGMENTS_ELEM))
+      num_entries = $clog2(PWL_MAX_SEGMENTS+1)'(PWL_MAX_SEGMENTS);
+    else
+      num_entries = num_entries_raw[$clog2(PWL_MAX_SEGMENTS+1)-1:0];
+
+    for (int i = 0; i < PWL_MAX_SEGMENTS; i++) begin
+      kx[i]    = $signed(mem_pwl[1 + i]);
+      kv[i]    = $signed(mem_pwl[1 + PWL_MAX_SEGMENTS + i]);
+      slope[i] = $signed(mem_pwl[1 + 2*PWL_MAX_SEGMENTS + i]);
     end
   end
 
+  integer last_idx;
   logic signed [ELEM_W-1:0] x_clamped;
-  integer last_knot;
 
   always_comb begin
-    last_knot = int'(num_segs);
-    if (last_knot < 1)
-      last_knot = 1;
-    else if (last_knot > PWL_MAX_SEGMENTS)
-      last_knot = PWL_MAX_SEGMENTS;
+    last_idx = int'(num_entries) - 1;
 
     if ($signed(x_if.data) < kx[0])
       x_clamped = kx[0];
-    else if ($signed(x_if.data) > kx[last_knot])
-      x_clamped = kx[last_knot];
+    else if ($signed(x_if.data) > kx[last_idx])
+      x_clamped = kx[last_idx];
     else
       x_clamped = $signed(x_if.data);
   end
 
-  logic [$clog2(PWL_MAX_SEGMENTS)-1:0] seg_idx;
+  logic [PWL_SEG_IDX_W-1:0] seg_idx;
   logic found;
 
-  // Algorithm 2 from the paper: scan from the highest segment down and
-  // retain the first match. The old implementation kept overwriting the
-  // result and therefore frequently selected segment zero.
   always_comb begin
     seg_idx = '0;
     found   = 1'b0;
     for (int i = PWL_MAX_SEGMENTS-1; i >= 0; i--) begin
-      if (!found && (i < last_knot) && (x_clamped >= kx[i])) begin
-        seg_idx = i;
+      if (!found && (i < int'($unsigned(num_entries)))
+          && (x_clamped >= kx[i])) begin
+        seg_idx = PWL_SEG_IDX_W'(i);
         found   = 1'b1;
       end
     end
@@ -115,10 +126,20 @@ module pwl_unit #(
       y_sat = y_wide[ELEM_W-1:0];
   end
 
-  // Combinational ready/valid behavior allows dependent VCU slots in one
-  // VLIW bundle to be chained by nvu_top.
+  // One-cycle registered response aligns PWL completion with vcu.sv's
+  // registered op_q while nvu_top is in BX_V*_WAIT.
   assign x_if.ready = y_if.ready;
-  assign y_if.valid = x_if.valid;
-  assign y_if.data  = y_sat;
+
+  always_ff @(posedge y_if.clk or negedge y_if.rst_n) begin
+    if (!y_if.rst_n) begin
+      y_if.valid <= 1'b0;
+      y_if.data  <= '0;
+    end else if (x_if.valid && x_if.ready) begin
+      y_if.valid <= 1'b1;
+      y_if.data  <= y_sat;
+    end else if (y_if.ready) begin
+      y_if.valid <= 1'b0;
+    end
+  end
 
 endmodule
