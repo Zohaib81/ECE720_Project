@@ -127,16 +127,20 @@ module mpc
     endcase
   endfunction
 
+  localparam logic [63:0] LANES_U64 = LANES;
+
   logic [31:0] chunks_per_row;
+  logic [63:0] chunks_per_row_wide;
   logic [63:0] total_elems;
   logic [63:0] total_chunks;
 
   always_comb begin
-    chunks_per_row = (dim_n_q == 0) ? 32'd1
-                    : (dim_n_q + LANES - 1) / LANES;
+    chunks_per_row_wide = (dim_n_q == 0) ? 64'd1
+                          : (64'(dim_n_q) + LANES_U64 - 64'd1) / LANES_U64;
+    chunks_per_row = chunks_per_row_wide[31:0];
     total_elems  = 64'(dim_m_q) * 64'(dim_n_q);
     total_chunks = (total_elems == 0) ? 64'd1
-                   : (total_elems + LANES - 1) / LANES;
+                   : (total_elems + LANES_U64 - 64'd1) / LANES_U64;
   end
 
   // -------------------------------------------------------------------
@@ -205,20 +209,20 @@ module mpc
     rowwise = (opcode_q == OP_SOFTMAX) || (opcode_q == OP_LAYERNORM);
     if (rowwise) begin
       element_offset_wide = 64'(row_q) * 64'(dim_n_q)
-                            + 64'(chunk_q) * LANES;
-      mask_base  = 64'(chunk_q) * LANES;
+                            + 64'(chunk_q) * LANES_U64;
+      mask_base  = 64'(chunk_q) * LANES_U64;
       mask_limit = 64'(dim_n_q);
     end else begin
-      element_offset_wide = 64'(flat_q) * LANES;
-      mask_base  = 64'(flat_q) * LANES;
+      element_offset_wide = 64'(flat_q) * LANES_U64;
+      mask_base  = 64'(flat_q) * LANES_U64;
       mask_limit = total_elems;
     end
 
-    param_offset_wide = 64'(chunk_q) * LANES;
+    param_offset_wide = 64'(chunk_q) * LANES_U64;
     elem_offset  = element_offset_wide[31:0];
     param_offset = param_offset_wide[31:0];
     for (int i = 0; i < LANES; i++)
-      lane_mask[i] = ((mask_base + i) < mask_limit);
+      lane_mask[i] = ((mask_base + 64'(i)) < mask_limit);
   end
 
   // -------------------------------------------------------------------

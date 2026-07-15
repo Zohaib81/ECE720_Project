@@ -40,8 +40,8 @@ package npe_pkg;
   // -------------------------------------------------------------------
   // Piecewise-linear approximation tables
   // -------------------------------------------------------------------
-  localparam int PWL_MAX_SEGMENTS = 16;
-  localparam int PWL_MEM_DEPTH    = 3 * PWL_MAX_SEGMENTS + 3;
+  localparam int PWL_MAX_SEGMENTS = 32;
+  localparam int PWL_MEM_DEPTH    = 3 * PWL_MAX_SEGMENTS + 1; //97 words
   localparam int FRAC             = 8;
 
   // Smallest positive Q(FRAC) value used as the default layernorm epsilon.
