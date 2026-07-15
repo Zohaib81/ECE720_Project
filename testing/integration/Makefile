@@ -10,9 +10,13 @@
 TOPLEVEL_LANG ?= verilog
 SIM           ?= verilator
 
-REPO   := $(abspath $(shell pwd)/../..)
-RTL    := $(REPO)/rtl
-TABLES := $(REPO)/sw/sim/tables
+# RELATIVE paths (from testing/integration/) — the repo path contains a space
+# (ECE720 Project), and Make splits unquoted absolute paths on it. A literal
+# "../../rtl/..." string has no space, so Make keeps each source as one token;
+# Verilator resolves the "../.." to the real (spaced) path itself at open time.
+RTL    := ../../rtl
+SW     := ../../sw
+TABLES := $(SW)/sim/tables
 PKG    := $(RTL)/common/npe_pkg.sv
 
 MMU_SRCS := $(RTL)/mmu/mac.sv $(RTL)/mmu/adder_tree.sv $(RTL)/mmu/pe.sv \
@@ -36,7 +40,7 @@ else ifeq ($(TEST),nvu)
                      $(RTL)/mem/nmem.sv $(RTL)/mem/data_permute.sv tb_nvu.sv
   TOPLEVEL := tb_nvu
   MODULE := test_nvu_funcs
-  COMPILE_ARGS += -GMPROG_FILE='"$(REPO)/sw/compiler/build/nvu_prog.hex"'
+  COMPILE_ARGS += -GMPROG_FILE='"$(SW)/compiler/build/nvu_prog.hex"'
   COMPILE_ARGS += -GGELU_FILE='"$(TABLES)/gelu.hex"' \
                   -GEXP_FILE='"$(TABLES)/exp.hex"' \
                   -GRSQRT_FILE='"$(TABLES)/rsqrt.hex"'
@@ -45,7 +49,7 @@ else ifeq ($(TEST),chain)
                      $(RTL)/mem/icu.sv $(RTL)/top/npe_top.sv tb_npe.sv
   TOPLEVEL := tb_npe
   MODULE := test_chain
-  COMPILE_ARGS += -GMPROG_FILE='"$(REPO)/sw/compiler/build/nvu_prog.hex"'
+  COMPILE_ARGS += -GMPROG_FILE='"$(SW)/compiler/build/nvu_prog.hex"'
   COMPILE_ARGS += -GGELU_FILE='"$(TABLES)/gelu.hex"' \
                   -GEXP_FILE='"$(TABLES)/exp.hex"' \
                   -GRSQRT_FILE='"$(TABLES)/rsqrt.hex"'
@@ -53,7 +57,12 @@ else
   $(error unknown TEST '$(TEST)')
 endif
 
-EXTRA_ARGS += --trace --trace-structs
+# Tracing is OFF by default. --trace-structs dumps the MIB/MMEM memory arrays
+# every timestep and effectively hangs the run. For a waveform, wipe the shared
+# build root and opt in:  rm -rf $(HOME)/cocotb_sim_build && make TEST=mmu EXTRA_ARGS=--trace
+# (wiping the whole root is required so the shared verilator.o is rebuilt with
+#  matching trace support — otherwise the link fails.)
+# EXTRA_ARGS += --trace
 
 # Elaborate the RTL at the simulation size (NUM_PE_SIM) rather than the paper
 # size. Requires the `ifdef SIM guard in npe_pkg.sv (NUM_PE = NUM_PE_SIM when
