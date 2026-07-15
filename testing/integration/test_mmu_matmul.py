@@ -1,124 +1,149 @@
 # =====================================================================
 # File:        testing/integration/test_mmu_matmul.py
 # Owner:       guneet.matharu
-# Purpose:     integration test for the MMU matmul control + datapath
-#              (rtl/mmu/mmu_top.sv) checked bit-exact vs sw/sim/mmu_model.py
-# Depends on:  rtl/mmu/{mmu_top,mmu_pipeline,pe,mac,adder_tree}.sv,
-#              rtl/common/npe_pkg.sv, sw/sim/mmu_model.py,
-#              testing/common/golden_compare.py, cocotb, verilator, numpy
-# Integration: run from testing/integration:   make TEST=mmu_matmul
+# Purpose:     L2 integration — full MATMULs streamed through the real
+#              MIB -> MMU -> MMEM fabric, checked bit-exact against
+#              sw/sim/mmu_model.py across all four flag combinations
+# Depends on:  tb_mmu.sv (harness: mib + mmu_top + mmem), rtl/mmu/*, rtl/mem/*,
+#              rtl/common/npe_pkg.sv, sw/sim/mmu_model.py, cocotb, verilator, numpy
+# Integration: run from testing/integration:   make TEST=mmu
 # Tools:       cocotb + verilator
 # =====================================================================
 """
-The testbench impersonates the MIB/MMEM memories: mmu_top drives address/stride
-outputs, we serve the matching matrix slices back on the *_data inputs, capture
-the MMEM writes, and compare the assembled result to mmu_model.matmul() (exact
-integer Q8.8 matmul -> atol=0). This first version covers the plain matmul
-(flags=0); the header on mmu_top.sv asks for a bias/transpose/scale/acc sweep,
-which extends this by loading bias/preload memories and setting the flag bits.
+Loads matrices into the real MIB via its bus write port, issues a MATMUL to
+mmu_top, lets the result stream through the PE array into the real MMEM, then
+peeks it back out through MMEM's debug port and compares to mmu_model.matmul()
+(exact integer Q8.8 matmul -> atol=0). Covers plain, bias, transpose+scale, and
+ACC_EN K-tiling.
 
-NOTE: build-ahead. Blocked until npe_pkg defines the MMU/mem constants
-(MIB_AW, MMEM_AW, EXT_AW, BUS_ELEMS, LANES) and the FLG_* vs FLAG_*_EN names are
-reconciled. Once it compiles, calibrate the MIB-server timing against dump.vcd.
+Requires NUM_PE = 8 in npe_pkg (N % NUM_PE == 0 with N=16, and 128 PEs make the
+sim intractable) — this is the sim-sizing decision owned by the MMU/pkg owners.
 """
-import os, sys, random
+import os
+import sys
 
 import cocotb
+import numpy as np
 from cocotb.clock import Clock
 from cocotb.triggers import RisingEdge, Timer
 
-# --- imports from sw/sim and testing/common (test runs from testing/integration) ---
-_HERE = os.path.dirname(os.path.abspath(__file__))
-_REPO = os.path.abspath(os.path.join(_HERE, "..", ".."))
-sys.path.insert(0, os.path.join(_REPO, "sw", "sim"))
-sys.path.insert(0, os.path.join(_REPO, "testing", "common"))
-from mmu_model import matmul          # bit-exact golden
-from golden_compare import compare     # shared grader
+# mmu_model golden lives in sw/sim (test runs from testing/integration)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                "..", "..", "sw", "sim"))
+import mmu_model  # noqa: E402
 
-NUM_PE = 8            # MUST match -GNUM_PE in the Makefile
-MACS   = 16           # MACS_PER_PE (chunk depth)
-M, K, N = 4, 16, 8    # K % MACS == 0  and  N % NUM_PE == 0  (mmu_top constraints)
-
-# --- build inputs and lay them out in a flat MIB memory (address -> int16) ---
-rng = random.Random(0x11)
-A = [[rng.randint(-128, 127) for _ in range(K)] for _ in range(M)]
-B = [[rng.randint(-128, 127) for _ in range(N)] for _ in range(K)]
-
-A0, B0 = 0, 0x1000
-mib = {}
-for r in range(M):
-    for k in range(K):
-        mib[A0 + r * K + k] = A[r][k]        # A row-major, stride K (mib_a_base)
-for k in range(K):
-    for n in range(N):
-        mib[B0 + k * N + n] = B[k][n]         # B [K x N] row-major (non-transpose)
+BUS = 8                                   # BUS_ELEMS: elements per MIB bus beat
+FLG_BIAS, FLG_TRANS, FLG_SCALE, FLG_ACC = 1, 2, 4, 8   # flag masks (bits 0..3)
 
 
-async def _serve_mib(dut, mib):
-    """Model the MIB: each cycle, read the DUT's bases/strides and drive the slices."""
-    while True:
+async def mib_load(dut, base, flat):
+    """Stream a flat int16 list into MIB via the bus port, BUS elements per beat."""
+    for off in range(0, len(flat), BUS):
+        beat = flat[off:off + BUS]
+        beat = list(beat) + [0] * (BUS - len(beat))     # zero-pad the last beat
+        for i in range(BUS):
+            dut.tb_wdata[i].value = int(beat[i])
+        dut.tb_base.value = base + off
+        dut.tb_we.value = 1
         await RisingEdge(dut.clk)
-        await Timer(1, units="ns")            # let combinational bases settle
-        ab = int(dut.mib_a_base.value)
-        for i in range(MACS):
-            dut.mib_a_data[i].value = mib.get(ab + i, 0) & 0xFFFF
-        gb = int(dut.mib_g_base.value)
-        si = int(dut.mib_g_stride_i.value)
-        sp = int(dut.mib_g_stride_p.value)
-        for i in range(MACS):
-            for p in range(NUM_PE):
-                dut.mib_g_data[i][p].value = mib.get(gb + i * si + p * sp, 0) & 0xFFFF
-        # unused in the plain matmul; held at 0 to avoid X (extend for bias/acc flags)
-        for p in range(NUM_PE):
-            dut.mib_bias_data[p].value = 0
-            dut.mmem_acc_data[p].value = 0
+    dut.tb_we.value = 0
 
 
-async def _capture_mmem(dut, writes):
-    """Record every MMEM write keyed by absolute address."""
-    while True:
-        await RisingEdge(dut.clk)
+async def run_matmul(dut, a, b, dst, M, N, K, flags=0, imm=0):
+    """Issue one MATMUL command and wait for the FSM to raise `done`."""
+    dut.s0_addr.value = a
+    dut.s1_addr.value = b
+    dut.dst_addr.value = dst
+    dut.dim_m.value = M
+    dut.dim_n.value = N
+    dut.dim_k.value = K
+    dut.flags.value = flags
+    dut.imm.value = imm
+    dut.cmd_valid.value = 1
+    await RisingEdge(dut.clk)
+    dut.cmd_valid.value = 0
+    for _ in range(200000):                 # generous cap so a hang fails cleanly
         await Timer(1, units="ns")
-        if int(dut.mmem_we.value) == 1:
-            base = int(dut.mmem_wbase.value)
-            for p in range(NUM_PE):
-                writes[base + p] = dut.mmem_wdata[p].value.signed_integer
+        if int(dut.done.value) == 1:
+            return
+        await RisingEdge(dut.clk)
+    raise AssertionError("MATMUL never finished")
+
+
+async def mmem_read(dut, base, count):
+    """Peek `count` results out of MMEM via its debug read port."""
+    out = []
+    for i in range(count):
+        dut.dbg_addr.value = base + i
+        await Timer(1, units="ns")          # combinational debug read
+        out.append(dut.dbg_data.value.signed_integer)
+    return np.array(out, dtype=np.int64)
 
 
 @cocotb.test()
-async def test_mmu_matmul(dut):
+async def test_mmu_matmul_vs_golden(dut):
     cocotb.start_soon(Clock(dut.clk, 10, units="ns").start())
 
     # reset
     dut.rst_n.value = 0
+    dut.tb_we.value = 0
     dut.cmd_valid.value = 0
+    dut.dbg_addr.value = 0
+    for i in range(BUS):
+        dut.tb_wdata[i].value = 0
     for _ in range(3):
         await RisingEdge(dut.clk)
     dut.rst_n.value = 1
     await RisingEdge(dut.clk)
 
-    # start the memory-model coroutines before commanding
-    cocotb.start_soon(_serve_mib(dut, mib))
-    writes = {}
-    cocotb.start_soon(_capture_mmem(dut, writes))
+    rng = np.random.RandomState(11)
+    M, K, N = 4, 32, 16                     # K % 16 == 0, N % NUM_PE == 0 (NUM_PE=8)
 
-    # issue the MATMUL command (one beat; cmd_ready == IDLE)
-    dut.s0_addr.value = A0; dut.s1_addr.value = B0; dut.dst_addr.value = 0
-    dut.dim_m.value = M; dut.dim_n.value = N; dut.dim_k.value = K
-    dut.flags.value = 0; dut.imm.value = 0
-    dut.cmd_valid.value = 1
-    await RisingEdge(dut.clk)
-    dut.cmd_valid.value = 0
+    A = rng.randint(-2000, 2000, (M, K)).astype(np.int64)
+    B = rng.randint(-2000, 2000, (K, N)).astype(np.int64)
+    BT = np.ascontiguousarray(B.T)          # B stored [N x K] for the transpose test
+    BIAS = rng.randint(-2000, 2000, N).astype(np.int64)
 
-    # wait for the FSM to finish (done pulses one cycle in FIN)
-    for _ in range(M * N * K + 100):
-        await RisingEdge(dut.clk)
-        if int(dut.done.value) == 1:
-            break
+    A_BASE, B_BASE, BT_BASE, BIAS_BASE, DST = 0x000, 0x400, 0x800, 0xC00, 0x10
 
-    # assemble result from MMEM (dst_addr=0 -> element (r,c) at r*N + c) and grade
-    got = [[writes.get(r * N + c, 0) for c in range(N)] for r in range(M)]
-    exp = matmul(A, B).tolist()
-    ok, worst = compare(got, exp, atol=0, name="mmu_matmul")
-    assert ok, f"MMU matmul mismatch (worst {worst})"
-    dut._log.info("mmu_matmul: %dx%dx%d matches golden bit-exact", M, K, N)
+    await mib_load(dut, A_BASE, A.flatten().tolist())
+    await mib_load(dut, B_BASE, B.flatten().tolist())
+    await mib_load(dut, BT_BASE, BT.flatten().tolist())
+    await mib_load(dut, BIAS_BASE, BIAS.tolist())
+
+    # 1) plain matmul
+    await run_matmul(dut, A_BASE, B_BASE, DST, M, N, K)
+    got = (await mmem_read(dut, DST, M * N)).reshape(M, N)
+    exp = mmu_model.matmul(A, B)
+    assert np.array_equal(got, exp), "plain matmul mismatch"
+    dut._log.info("plain matmul: bit-exact")
+
+    # 2) bias
+    await run_matmul(dut, A_BASE, B_BASE, DST, M, N, K, FLG_BIAS, BIAS_BASE)
+    got = (await mmem_read(dut, DST, M * N)).reshape(M, N)
+    exp = mmu_model.matmul(A, B, bias_q=BIAS)
+    assert np.array_equal(got, exp), "bias matmul mismatch"
+    dut._log.info("bias matmul: bit-exact")
+
+    # 3) transpose-B with scale (the QK^T / sqrt(dk) attention shape)
+    await run_matmul(dut, A_BASE, BT_BASE, DST, M, N, K,
+                     FLG_TRANS | FLG_SCALE, 3)
+    got = (await mmem_read(dut, DST, M * N)).reshape(M, N)
+    exp = mmu_model.matmul(A, BT, transpose_b=True, scale_shift=3)
+    assert np.array_equal(got, exp), "transpose+scale matmul mismatch"
+    dut._log.info("transpose+scale matmul: bit-exact")
+
+    # 4) ACC_EN K-tiling: two half-K matmuls accumulate to the full result
+    A1_BASE = 0x1000
+    await mib_load(dut, A1_BASE, np.ascontiguousarray(A[:, :16]).flatten().tolist())
+    await run_matmul(dut, A1_BASE, B_BASE, DST, M, N, 16)          # first 16 of K
+    half = mmu_model.matmul(A[:, :16], B[:16])
+    A2_BASE = 0x1400
+    await mib_load(dut, A2_BASE, np.ascontiguousarray(A[:, 16:]).flatten().tolist())
+    B2_BASE = 0x1800
+    await mib_load(dut, B2_BASE, np.ascontiguousarray(B[16:]).flatten().tolist())
+    await run_matmul(dut, A2_BASE, B2_BASE, DST, M, N, 16, FLG_ACC)
+    got = (await mmem_read(dut, DST, M * N)).reshape(M, N)
+    exp = mmu_model.matmul(A[:, 16:], B[16:], acc_init_q=half)
+    assert np.array_equal(got, exp), "ACC_EN tiled matmul mismatch"
+    dut._log.info("ACC_EN tiled matmul: bit-exact — MMU integration PASSES")
