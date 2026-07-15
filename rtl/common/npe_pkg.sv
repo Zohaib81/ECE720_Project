@@ -143,9 +143,9 @@ package npe_pkg;
   } instr_t;
 
   localparam int FLG_BIAS         = 0;
-  localparam int TRANSPOSE        = 1;
-  localparam int SCALE            = 2;
-  localparam int ACC              = 3;
+  localparam int FLG_TRANSPOSE    = 1;
+  localparam int FLG_SCALE        = 2;
+  localparam int FLG_ACC          = 3;
   localparam int FLAG_RESIDUAL_EN = 4;
 
   // -------------------------------------------------------------------
