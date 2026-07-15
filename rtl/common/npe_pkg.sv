@@ -15,9 +15,9 @@ package npe_pkg;
   localparam int NUM_PE_PAPER = 128;
   localparam int NUM_PE_SIM   = 8;
   // Used during simulation to test paper values or for faster sims
-  ifdef SIM
+  `ifdef SIM
       localparam int NUM_PE = NUM_PE_SIM;
-  else
+  `else
       localparam int NUM_PE = NUM_PE_PAPER;
   `endif
   
