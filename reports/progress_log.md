@@ -15,6 +15,87 @@ Short weekly notes, newest on top. Detailed task state lives in GitLab issues/bo
 
 ## Week 6
 Done:
+- j782yang:
+  - Implemented the Instruction Control Unit:
+    - `rtl/mem/icu.sv`
+  - Added instruction fetch and decode support for the ISA 8-word instruction format:
+    - opcode / flags
+    - dst
+    - s0
+    - s1
+    - M
+    - N
+    - K
+    - imm
+  - Dispatches instructions to the appropriate execution engine:
+    - `LOAD` -> MRU
+    - `STORE` -> MWU
+    - `MATMUL` -> MMU
+    - NVU operations -> NVU
+  - Implemented strictly in-order execution:
+    - waits for each engine's `done` pulse before fetching the next instruction
+  - Added halt handling:
+    - latches `halted` on `OP_HALT`
+    - counts retired instructions
+- zsaghir:
+  - Implemented the complete NVU top-level integration module:
+    - `rtl/nvu/nvu_top.sv`
+  - Integrated:
+    - MPC
+    - LSU
+    - VRF
+    - VCU
+    - SRF
+    - SCU
+    - PWL unit
+  - Updated `mpc.sv`:
+    - tensor iteration support
+    - row/chunk tracking
+    - multi-pass execution for Softmax and LayerNorm
+    - partial-vector handling
+    - bundle-completion synchronization
+  - Updated `vrf.sv`:
+    - implemented a full 32-entry vector register file
+    - corrected storage organization and addressing
+    - expanded to 8 read ports and 4 write ports
+  - Updated `vcu.sv`:
+    - improved scalar operand handling
+    - improved lane masking support
+    - improved nonlinear-operation support
+    - added registered completion behavior
+  - Updated `pwl_unit.sv`:
+    - fixed piecewise-linear segment selection
+    - fixed coefficient handling
+- akhatgar:
+  - Completed and merged the full compiler flow to `master`:
+    - `assembler.py`
+    - `encoder_program.py`
+  - Added instruction assembly and disassembly support:
+    - instruction <-> `program.hex`
+  - Implemented full encoder program generation:
+    - 234 instructions for sequence length 16
+  - Added generation of:
+    - `program.hex`
+    - external-memory image
+    - `golden.npz`
+    - `manifest.json`
+  - Committed sequence-length-16 build artifacts under:
+    - `sw/compiler/build/`
+  - Added compiler verification suite:
+    - `sw/sim/tests/test_compiler.py`
+  - Added checks for:
+    - ISA round-trip correctness
+    - encoder operation mix
+    - manifest/golden consistency
+    - microprogram dispatch layout
+    - HALT behavior
+    - build determinism
+  - Rewrote `sw/README.md`:
+    - repository layout
+    - build instructions
+    - reproducibility steps
+  - Software test suite status:
+    - 59 / 59 tests passing
 - sean.hua:
   - Added the top-level e2e cocotb wrapper:
     - `testing/integration/tb_npe.sv`
@@ -34,19 +115,19 @@ Done:
     - `ext_mem.hex`
     - `nvu_prog.hex`
     - GELU / EXP / RSQRT PWL tables
-  - Staged the e2e infrastructure ahead of the finalized `npe_top.sv` implementation
+  - Coordinated top-level integration assumptions for `npe_top.sv`, including expected debug ports and memory address-width parameters.
+  - Staged the e2e infrastructure ahead of the finalized `npe_top.sv` implementation.
   - Fixed an `SMUL` signedness bug in `rtl/nvu/scu.sv`.
   - Updated the SCU `SMUL` rounding path so the round-half-up offset is explicitly signed before being added to the signed product.
   - Fixed the case where a negative `SMUL` product could be interpreted as a huge unsigned value and incorrectly saturate to max positive.
 
 Still going:
-- N/A
+- akhatgar:
+  - Supporting top-level bring-up with golden-vector and address-map assistance.
+  - Beginning PR2 report preparation.
 
 Stuck:
 - N/A
-
-Heads up:
-- Full e2e elaboration/run is not expected yet because `npe_top.sv` and missing `npe_pkg.sv` params such as `EXT_AW`, `MMEM_AW`, and `NMEM_AW` still need to land.
 
 ## Week 5
 Done:
@@ -58,6 +139,27 @@ Done:
     - rtl/mem/mwu.sv — memory write unit, drains NMEM -> external memory at BUS_ELEMS elements/cycle.
   - Committed Week 5 mem work to rtl-mmu/j782yang/week5.
   - Merged Week 5 mem work to master.
+- zsaghir:
+  - Updated `npe_pkg.sv`:
+    - added missing shared parameters
+    - added `sat16()` saturation helper
+    - corrected parameter values
+  - Updated `vcu.sv`:
+    - VMUL path now performs shift-before-saturate
+    - supports LayerNorm and Softmax requantization requirements
+  - Updated `vrf.sv`:
+    - fixed register-file width issues
+    - fixed register-file depth issues
+  - Updated `pwl_unit.sv`:
+    - corrected parameter values
+    - corrected parameter definitions
+  - Designed `rtl/nvu/mpc.sv`:
+    - accepts opcode and flags from ICU using a ready/valid interface
+    - reads microprogram memory
+    - dispatches microinstructions to:
+      - LSU
+      - VCU
+      - SCU
 - sean.hua:
   - Created `testing/e2e/` scaffolding for the planned end-to-end RTL test flow.
   - Added `testing/e2e/README.md`.
