@@ -84,6 +84,10 @@ def eval_fixed(x_q, table):
       1) clamp x into [kx[0], kx[nseg]]
       2) i = largest segment with x >= kx[i]        (priority encoder)
       3) y = sat16( kv[i] + ((x - kx[i]) * slope[i]) >> 8 )
+    At/above the top knot the CLAMP SEGMENT is selected and kv[nseg] returned
+    directly — matching the hardware's zero-slope clamp. (Extrapolating the last
+    interior segment instead is wrong whenever its quantized slope can't land on
+    kv[nseg]; rsqrt's nearly-flat tail quantizes to slope 0, which exposed this.)
     """
     x = np.asarray(x_q, dtype=np.int64)
     nseg = table["nseg"]
@@ -94,6 +98,7 @@ def eval_fixed(x_q, table):
     idx = np.clip(idx, 0, nseg - 1)
     dx = xc - kx[idx]
     y = kv[idx] + ((dx * slope[idx]) >> FRAC)   # numpy >> on int64 = arithmetic
+    y = np.where(xc >= kx[nseg], kv[nseg], y)   # clamp segment at the top knot
     return np.clip(y, -32768, 32767)
 
 
