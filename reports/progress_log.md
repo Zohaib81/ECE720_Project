@@ -12,9 +12,153 @@ Tools: -
 
 Short weekly notes, newest on top. Detailed task state lives in GitLab issues/board.
 
+## Week 7
+Done:
+- j782yang:
+  - Supported MMU and memory-fabric bring-up using the generated encoder artifacts:
+    - `program.hex`
+    - `ext_mem.hex`
+    - `manifest.json`
+    - `golden.npz`
+  - Ran the MMU/memory path against the generated seq-16 encoder workload.
+  - Documented and reviewed historical end-to-end risks on the MMU side:
+    - address-map overflows
+    - `TRANSPOSE_B` stride/addressing issues
+  - Added protection against address-map reuse issues through MIB phase-reuse assertions.
+  - Rewrote Section 3 of `architecture_overview.md` from planned architecture to as-built implementation.
+  - Documented:
+    - `mmu_pipeline.sv`
+    - `mmu_top.sv`
+    - `mru.sv`
+    - `mib.sv`
+    - `mmem.sv`
+    - `nmem.sv`
+    - `data_permute.sv`
+    - `arbiter.sv`
+    - `mwu.sv`
+    - `icu.sv`
+    - `ext_mem_model.sv`
+  - Updated documentation to reflect the final memory-fabric datapath:
+    - `mru -> mib -> mmu -> mmem -> nvu -> nmem`
+    - `-> data_permute -> arbiter -> mwu -> external memory`
+- sean.hua:
+  - Completed the encoder end-to-end validation test:
+    - `testing/e2e/test_encoder.py`
+  - Added:
+    - HALT detection
+    - cycle counting
+    - external-memory debug reads
+    - bit-exact X1/X3 comparison against `golden.npz`
+    - performance-model reporting
+  - Performed the first full end-to-end elaboration attempt.
+  - Confirmed the end-to-end test infrastructure is ready for encoder execution.
+  - Localized the remaining blocker to:
+    - `rtl/top/npe_top.sv`
+
+
+Still going:
+
+Blocked:
+- sean.hua:
+  - End-to-end encoder execution is blocked because:
+    - `rtl/top/npe_top.sv` is currently an unimplemented stub.
+    - `tb_npe.sv` cannot elaborate until `module npe_top` is implemented.
+  - All compiler artifacts, validation infrastructure, and encoder testbenches are staged and verified.
+
+Heads up:
+- j782yang:
+  - Full end-to-end elaboration on the MMU/memory side remained dependent on finalized shared address-width parameters:
+    - `EXT_AW`
+    - `MMEM_AW`
+    - `NMEM_AW`
+- sean.hua:
+  - First end-to-end elaboration attempt
+  - The remaining blocker before the full encoder run is completion of `rtl/top/npe_top.sv`.
+
 
 ## Week 6
 Done:
+- j782yang:
+  - Implemented the Instruction Control Unit:
+    - `rtl/mem/icu.sv`
+  - Added instruction fetch and decode support for the ISA 8-word instruction format:
+    - opcode / flags
+    - dst
+    - s0
+    - s1
+    - M
+    - N
+    - K
+    - imm
+  - Dispatches instructions to the appropriate execution engine:
+    - `LOAD` -> MRU
+    - `STORE` -> MWU
+    - `MATMUL` -> MMU
+    - NVU operations -> NVU
+  - Implemented strictly in-order execution:
+    - waits for each engine's `done` pulse before fetching the next instruction
+  - Added halt handling:
+    - latches `halted` on `OP_HALT`
+    - counts retired instructions
+- zsaghir:
+  - Implemented the complete NVU top-level integration module:
+    - `rtl/nvu/nvu_top.sv`
+  - Integrated:
+    - MPC
+    - LSU
+    - VRF
+    - VCU
+    - SRF
+    - SCU
+    - PWL unit
+  - Updated `mpc.sv`:
+    - tensor iteration support
+    - row/chunk tracking
+    - multi-pass execution for Softmax and LayerNorm
+    - partial-vector handling
+    - bundle-completion synchronization
+  - Updated `vrf.sv`:
+    - implemented a full 32-entry vector register file
+    - corrected storage organization and addressing
+    - expanded to 8 read ports and 4 write ports
+  - Updated `vcu.sv`:
+    - improved scalar operand handling
+    - improved lane masking support
+    - improved nonlinear-operation support
+    - added registered completion behavior
+  - Updated `pwl_unit.sv`:
+    - fixed piecewise-linear segment selection
+    - fixed coefficient handling
+- akhatgar:
+  - Completed and merged the full compiler flow to `master`:
+    - `assembler.py`
+    - `encoder_program.py`
+  - Added instruction assembly and disassembly support:
+    - instruction <-> `program.hex`
+  - Implemented full encoder program generation:
+    - 234 instructions for sequence length 16
+  - Added generation of:
+    - `program.hex`
+    - external-memory image
+    - `golden.npz`
+    - `manifest.json`
+  - Committed sequence-length-16 build artifacts under:
+    - `sw/compiler/build/`
+  - Added compiler verification suite:
+    - `sw/sim/tests/test_compiler.py`
+  - Added checks for:
+    - ISA round-trip correctness
+    - encoder operation mix
+    - manifest/golden consistency
+    - microprogram dispatch layout
+    - HALT behavior
+    - build determinism
+  - Rewrote `sw/README.md`:
+    - repository layout
+    - build instructions
+    - reproducibility steps
+  - Software test suite status:
+    - 59 / 59 tests passing
 - sean.hua:
   - Added the top-level e2e cocotb wrapper:
     - `testing/integration/tb_npe.sv`
@@ -34,19 +178,81 @@ Done:
     - `ext_mem.hex`
     - `nvu_prog.hex`
     - GELU / EXP / RSQRT PWL tables
-  - Staged the e2e infrastructure ahead of the finalized `npe_top.sv` implementation
+  - Coordinated top-level integration assumptions for `npe_top.sv`, including expected debug ports and memory address-width parameters.
+  - Staged the e2e infrastructure ahead of the finalized `npe_top.sv` implementation.
   - Fixed an `SMUL` signedness bug in `rtl/nvu/scu.sv`.
   - Updated the SCU `SMUL` rounding path so the round-half-up offset is explicitly signed before being added to the signed product.
   - Fixed the case where a negative `SMUL` product could be interpreted as a huge unsigned value and incorrectly saturate to max positive.
+- guneet.matharu:
+  - Stood up the integration-verification tier under `testing/integration/`.
+  - Built acceptance tests for both the MMU and NVU paths using the real memory fabric:
+    - MIB
+    - MMEM
+    - NMEM
+  - Added MMU integration testing:
+    - `tb_mmu.sv`
+    - MMU integration test
+  - Verified MMU functionality bit-exact against `mmu_model.py` across:
+    - plain MATMUL
+    - bias-enabled MATMUL
+    - transpose + scale (`QK^T / sqrt(d_k)`)
+    - `ACC_EN` K-tiling
+  - Added NVU integration infrastructure:
+    - `tb_nvu.sv`
+    - `test_nvu_funcs.py`
+  - Added integration testing for:
+    - COPY
+    - GELU
+    - VADD
+    - SOFTMAX
+    - LAYERNORM
+  - Verified COPY is bit-exact against `nvu_model.py`.
+  - Localized a GELU deadlock to:
+    - `mpc.sv`
+    - state `ST_WAIT`
+    - microprogram counter `uPC = 1`
+  - Determined the root cause as:
+    - nonlinear bundle dispatched
+    - `bundle_done` never asserted
+    - PWL operation never retired
+  - Reported the issue to the owner with an exact reproduction case.
+  - Updated the integration build flow:
+    - fixed relative-path issues
+    - redirected `SIM_BUILD` into `$HOME`
+    - added reduced-size simulation support (`NUM_PE_SIM`)
+    - added `handshake_if.sv` package dependencies
+    - suppressed non-blocking width warnings in `pwl_unit.sv` and `mpc.sv`
+  - Added:
+    - `testing/scripts/run_integration.sh`
+  - Diagnosed and worked around a `--trace-structs` simulation hang caused by dumping large memory arrays.
+  - Updated the flow so tracing is disabled by default and enabled explicitly when needed.
+  - Verified Sean's SCU SMUL signedness fix:
+    - reran the original failing case
+      - `a = -2678`
+      - `b = 2881`
+      - `shamt = 8`
+    - test now passes
+  - Unit-test status:
+    - 10 / 12 tests passing
 
 Still going:
-- N/A
+- akhatgar:
+  - Supporting top-level bring-up with golden-vector and address-map assistance.
+  - Beginning PR2 report preparation.
 
-Stuck:
-- N/A
-
-Heads up:
-- Full e2e elaboration/run is not expected yet because `npe_top.sv` and missing `npe_pkg.sv` params such as `EXT_AW`, `MMEM_AW`, and `NMEM_AW` still need to land.
+Blocked:
+- guneet.matharu:
+  - NVU GELU and VADD integration are blocked by:
+    - PWL-retire deadlock in `nvu_top.sv` / `mpc.sv`
+    - `uPC = 1`
+    - owner: `zsaghir`
+  - `pwl_unit` testing is blocked because:
+    - `PWL_MAX_SEGMENTS` is still 16
+    - frozen coefficient tables require 32 segments
+    - owner: `zsaghir`
+  - `vrf` unit test requires updates because:
+    - `vrf.sv` was rewritten to an 8R / 4W multi-port interface
+    - existing test targets the old 1R / 1W interface
 
 ## Week 5
 Done:
@@ -58,6 +264,27 @@ Done:
     - rtl/mem/mwu.sv — memory write unit, drains NMEM -> external memory at BUS_ELEMS elements/cycle.
   - Committed Week 5 mem work to rtl-mmu/j782yang/week5.
   - Merged Week 5 mem work to master.
+- zsaghir:
+  - Updated `npe_pkg.sv`:
+    - added missing shared parameters
+    - added `sat16()` saturation helper
+    - corrected parameter values
+  - Updated `vcu.sv`:
+    - VMUL path now performs shift-before-saturate
+    - supports LayerNorm and Softmax requantization requirements
+  - Updated `vrf.sv`:
+    - fixed register-file width issues
+    - fixed register-file depth issues
+  - Updated `pwl_unit.sv`:
+    - corrected parameter values
+    - corrected parameter definitions
+  - Designed `rtl/nvu/mpc.sv`:
+    - accepts opcode and flags from ICU using a ready/valid interface
+    - reads microprogram memory
+    - dispatches microinstructions to:
+      - LSU
+      - VCU
+      - SCU
 - sean.hua:
   - Created `testing/e2e/` scaffolding for the planned end-to-end RTL test flow.
   - Added `testing/e2e/README.md`.
