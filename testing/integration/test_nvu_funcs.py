@@ -135,7 +135,9 @@ async def test_nvu_all_functions(dut):
     await run_op(dut, OP_GELU, MEM_NMEM, 0x200, MEM_MMEM, 0x100, M, N)
     got = (await peek(dut, "nmem", 0x200, M * N)).reshape(M, N)
     exp = nvu_model.gelu(X)
-    assert np.array_equal(got, exp), "GELU mismatch"
+    assert np.array_equal(got, exp), (
+        f"GELU mismatch\n  in  [0,:8]={X[0, :8]}\n  got [0,:8]={got[0, :8]}"
+        f"\n  exp [0,:8]={exp[0, :8]}\n  matching elems: {int((got == exp).sum())}/{got.size}")
     dut._log.info("GELU: bit-exact vs golden")
 
     # ---- VADD: MMEM + NMEM -> NMEM (saturating) ----

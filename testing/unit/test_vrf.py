@@ -7,12 +7,17 @@
 # Tools:       cocotb + verilator
 # =====================================================================
 """
-Checks the 1R/1W vector register file: registered read (1-cycle latency),
-synchronous write, and the read-before-write property the MPC sequencing relies
-on (a read and write to the same address in one cycle returns the OLD value).
+Checks the multi-port vector register file: NUM_VREGS x VRWIDTH with 8 logical
+read ports (LSU + three VCU slots) and 4 logical write ports.
 
-Data is VEC_W bits wide (128), which exceeds int64 — so values are compared as
-raw unsigned ints, NOT through golden_compare (numpy int64 would overflow).
+  - reads are COMBINATIONAL (continuous assigns), so they are sampled after a
+    settle Timer with no clock edge — same-cycle VLIW operand selection
+  - writes are synchronous; all 4 ports are exercised by rotating across them
+  - write-port priority: if two ports target the same register in one cycle the
+    numerically higher port wins (wen3 > wen2 > wen1 > wen0)
+
+Data is VRWIDTH bits wide (512), which far exceeds int64 — so values are
+compared as raw unsigned ints, NOT through golden_compare (numpy would overflow).
 """
 import random
 
@@ -24,54 +29,54 @@ from cocotb.triggers import RisingEdge, Timer
 @cocotb.test()
 async def test_vrf(dut):
     cocotb.start_soon(Clock(dut.clk, 10, units="ns").start())
+    #512
+    VRWIDTH = len(dut.rdata0)
+    #32
+    NUM_VREGS = 2 ** len(dut.raddr0)
+    model = [0] * NUM_VREGS
 
-    VEC_W = len(dut.vec_r_data)              # 128
-    NREGS = 2 ** len(dut.vec_r_addr)         # 2^ADDRWIDTH = 32
-    model = [0] * NREGS
-
-    dut.wen.value = 0
-    dut.vec_r_addr.value = 0
-    dut.vec_w_addr.value = 0
+    #derive sizes from dut, loops over the numbered ports instead of writing them out 8 times
+    for p in range(4):
+        getattr(dut, f"wen{p}").value = 0
+    for p in range(8):
+        getattr(dut, f"raddr{p}").value = 0
     await RisingEdge(dut.clk)
 
     rng = random.Random(0x71)
-
-    # write a random wide pattern into every register
-    for addr in range(NREGS):
-        v = rng.getrandbits(VEC_W)           # random VEC_W-bit unsigned pattern
-        dut.wen.value = 1
-        dut.vec_w_addr.value = addr
-        dut.vec_w_data.value = v
-        await RisingEdge(dut.clk)            # synchronous write commits
-        model[addr] = v
-    dut.wen.value = 0
-
-    # registered read: drive the address, take ONE clock, then sample
-    for addr in range(NREGS):
-        dut.vec_r_addr.value = addr
+    #fill every register, rotating across the 4 write ports to exercise all of them
+    for addr in range(NUM_VREGS):
+        v = rng.getrandbits(VRWIDTH)
+        p = addr % 4
+        getattr(dut, f"wen{p}").value = 1
+        getattr(dut, f"waddr{p}").value = addr
+        getattr(dut, f"wdata{p}").value = v
         await RisingEdge(dut.clk)
+        getattr(dut, f"wen{p}").value = 0
+        model[addr] = v
+
+    #combinational reads: 8 different addresses at once
+    for base in range(0, NUM_VREGS, 8):
+        addrs = [(base+ i) % NUM_VREGS for i in range(8)]
+        for p in range(8):
+            getattr(dut, f"raddr{p}").value = addrs[p]
         await Timer(1, units="ns")
-        got = int(dut.vec_r_data.value)
-        assert got == model[addr], f"vrf read addr {addr}: mismatch"
-
-    # read-before-write: read and write the same address in one cycle.
-    # The RTL uses non-blocking writes, so the read must return the OLD value.
-    A = 3
-    newv = rng.getrandbits(VEC_W)
-    dut.vec_r_addr.value = A
-    dut.vec_w_addr.value = A
-    dut.vec_w_data.value = newv
-    dut.wen.value = 1
+        for p in range(8):
+            got = int(getattr(dut, f"rdata{p}").value)
+            assert got == model[addrs[p]],f"read port {p}, addr {addrs[p]}: mismatch"
+    #write port priority, tow ports hit the same register, higher port must win
+    A = 5
+    lo, hi = rng.getrandbits(VRWIDTH), rng.getrandbits(VRWIDTH)
+    dut.wen1.value = 1
+    dut.waddr1.value = A
+    dut.wdata1.value = lo
+    dut.wen3.value= 1
+    dut.waddr3.value = A
+    dut.wdata3.value = hi
     await RisingEdge(dut.clk)
+    dut.wen1.value = 0
+    dut.wen3.value = 0
+    dut.raddr0.value = A
     await Timer(1, units="ns")
-    assert int(dut.vec_r_data.value) == model[A], "read-before-write returned the NEW value"
-    dut.wen.value = 0
-    model[A] = newv
+    assert int(dut.rdata0.value) == hi, "write priority: wen3 should beat wen1"
+    model[A] = hi
 
-    # and the write did land: reading A again now returns the new value
-    dut.vec_r_addr.value = A
-    await RisingEdge(dut.clk)
-    await Timer(1, units="ns")
-    assert int(dut.vec_r_data.value) == model[A], "write did not commit"
-
-    dut._log.info("vrf: %d x %d-bit regs, registered read + read-before-write OK", NREGS, VEC_W)
