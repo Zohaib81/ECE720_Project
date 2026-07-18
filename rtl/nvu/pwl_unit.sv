@@ -17,7 +17,6 @@ module pwl_unit #(
 
   localparam int SEG_IDX_W = (PWL_MAX_SEGMENTS <= 1)
                          ? 1 : $clog2(PWL_MAX_SEGMENTS);
-  localparam int SEG_CNT_W = $clog2(PWL_MAX_SEGMENTS + 1);
   localparam int DELTA_W   = ELEM_W + 1;
   localparam int PROD_W    = DELTA_W + ELEM_W;
   localparam int Y_W       = PROD_W + 1;
@@ -56,21 +55,23 @@ module pwl_unit #(
     end
   end
 
-  logic [ELEM_W-1:0] num_entries_raw;
-  logic [SEG_CNT_W-1:0] num_entries;
+  // Table word 0 is the highest active segment index, not a count.
+  logic [ELEM_W-1:0] nseg_raw;
+  logic [SEG_IDX_W-1:0] nseg;
   logic signed [ELEM_W-1:0] kx    [0:PWL_MAX_SEGMENTS-1];
   logic signed [ELEM_W-1:0] kv    [0:PWL_MAX_SEGMENTS-1];
   logic signed [ELEM_W-1:0] slope [0:PWL_MAX_SEGMENTS-1];
 
   always_comb begin
-    num_entries_raw = mem_pwl[0];
+    nseg_raw = mem_pwl[0];
 
-    if ($unsigned(num_entries_raw) < 1)
-      num_entries = SEG_CNT_W'(1);
-    else if ($unsigned(num_entries_raw) > PWL_MAX_SEGMENTS)
-      num_entries = SEG_CNT_W'(PWL_MAX_SEGMENTS);
+    // Valid table indices are 0..PWL_MAX_SEGMENTS-1. The final active
+    // index nseg is inclusive and normally contains the zero-slope
+    // upper-clamp segment.
+    if ($unsigned(nseg_raw) >= PWL_MAX_SEGMENTS)
+      nseg = SEG_IDX_W'(PWL_MAX_SEGMENTS - 1);
     else
-      num_entries = num_entries_raw[SEG_CNT_W-1:0];
+      nseg = nseg_raw[SEG_IDX_W-1:0];
 
     for (int i = 0; i < PWL_MAX_SEGMENTS; i++) begin
       kx[i]    = $signed(mem_pwl[1 + i]);
@@ -91,7 +92,8 @@ module pwl_unit #(
       x_eval = $signed(x_if.data);
   end
 
-  // Select the highest valid segment whose start point is <= x.
+  // Select the highest valid segment in the inclusive range 0..nseg
+  // whose start point is <= x. Padding entries above nseg are ignored.
   logic [SEG_IDX_W-1:0] seg_idx;
   logic found;
 
@@ -101,7 +103,7 @@ module pwl_unit #(
 
     for (int i = PWL_MAX_SEGMENTS-1; i >= 0; i--) begin
       if (!found &&
-          (i < int'($unsigned(num_entries))) &&
+          (i <= int'($unsigned(nseg))) &&
           (x_eval >= kx[i])) begin
         seg_idx = SEG_IDX_W'(i);
         found   = 1'b1;
