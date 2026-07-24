@@ -178,7 +178,12 @@ module vcu
   );
 
   // The PWL units are instantiated in nvu_top, one per vector lane.
-  assign pwl_x_if.data  = {>>{a_lanes}};
+  always_comb begin
+    pwl_x_if.data = '0;
+    for (int i = 0; i < LANES; i++)
+      pwl_x_if.data[i*W +: W] = a_lanes[i];
+  end
+    
   assign pwl_x_if.valid = in_valid && (vcu_op == VCU_VNONLINEAR);
   assign pwl_y_if.ready = 1'b1;
 
