@@ -237,11 +237,18 @@ module vcu
 
   always_comb begin
     for (int i = 0; i < LANES; i++) begin
-      if (src1_is_scalar_q)
-        mult_shifted[i] = scalar_mult_q[i] >>> imm_q;
-      else
-        mult_shifted[i] = {{(SCALAR_MUL_W-OUT_W){mult_y[i][OUT_W-1]}},
-                           mult_y[i]} >>> imm_q;
+      if (src1_is_scalar_q) begin
+        if (imm_q == 0)
+          mult_shifted[i] = scalar_mult_q[i];
+        else
+          mult_shifted[i] =
+              (scalar_mult_q[i]
+               + (SCALAR_MUL_W'(1) <<< (imm_q - 1'b1))) >>> imm_q;
+      end else begin
+        mult_shifted[i] =
+            {{(SCALAR_MUL_W-OUT_W){mult_y[i][OUT_W-1]}},
+             mult_y[i]} >>> imm_q;
+      end
     end
   end
 
