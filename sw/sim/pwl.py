@@ -62,15 +62,20 @@ DEFAULT_RANGE = {
 # ----------------------------------------------------------------------------
 # Knot generation: greedy adaptive bisection (non-uniform).
 # ----------------------------------------------------------------------------
-def _segment_error(f, x0, x1, n=65):
-    """Max abs error of a straight line vs f on [x0, x1]."""
+def _segment_error(f, x0, x1, n=65, rel=False):
+    """Max error of a straight line vs f on [x0, x1] (absolute, or relative to
+    |f| when rel=True — the right metric for functions spanning magnitudes,
+    like rsqrt, where a fixed absolute error is huge relative to a small f)."""
     xs = np.linspace(x0, x1, n)
     ys = f(xs)
     lin = np.interp(xs, [x0, x1], [f(np.array([x0]))[0], f(np.array([x1]))[0]])
-    return float(np.max(np.abs(ys - lin)))
+    err = np.abs(ys - lin)
+    if rel:
+        err = err / np.maximum(np.abs(ys), 1e-12)
+    return float(np.max(err))
 
 
-def gen_knots(func, x_range=None, max_err=1e-2, max_segments=16):
+def gen_knots(func, x_range=None, max_err=1e-2, max_segments=16, rel=False):
     """
     Return (knots_x, knots_v): non-uniform knot abscissae and the function values
     at them. Starts from the two endpoints and repeatedly splits the worst segment
@@ -87,7 +92,7 @@ def gen_knots(func, x_range=None, max_err=1e-2, max_segments=16):
     while (len(knots) - 1) < max_segments:
         worst_i, worst_e = -1, -1.0
         for i in range(len(knots) - 1):
-            e = _segment_error(f, knots[i], knots[i + 1])
+            e = _segment_error(f, knots[i], knots[i + 1], rel=rel)
             if e > worst_e:
                 worst_e, worst_i = e, i
         if worst_e <= max_err:

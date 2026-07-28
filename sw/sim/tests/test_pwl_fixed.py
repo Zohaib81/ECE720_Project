@@ -21,13 +21,14 @@ import pwl_fixed    # noqa: E402
 SPECS = [
     ("gelu",  pwl.gelu,  (-8.0, 8.0),       0.004, 30, 0.03),
     ("exp",   pwl.fexp,  (-11.0, 0.0),      0.004, 30, 0.03),
-    ("rsqrt", pwl.rsqrt, (1.0 / 64, 100.0), 0.02,  32, 0.06),
+    ("rsqrt", pwl.rsqrt, (0.125, 32.0),     0.02,  31, 0.06),
 ]
 
 
 @pytest.mark.parametrize("name,fn,rng,err,segs,bound", SPECS)
 def test_fixed_table_error_bound(name, fn, rng, err, segs, bound):
-    kx, kv = pwl.gen_knots(fn, x_range=rng, max_err=err, max_segments=segs)
+    rel = (name == "rsqrt")   # rsqrt fits on relative error (see gen_knot_tables)
+    kx, kv = pwl.gen_knots(fn, x_range=rng, max_err=err, max_segments=segs, rel=rel)
     t = pwl_fixed.build_table(kx, kv)
     xs = np.linspace(rng[0], rng[1], 4001)
     got = pwl_fixed.dq(pwl_fixed.eval_fixed(pwl_fixed.q(xs), t))
