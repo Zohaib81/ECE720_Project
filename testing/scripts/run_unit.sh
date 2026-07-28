@@ -13,7 +13,7 @@ REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 UNIT_DIR="${REPO_ROOT}/testing/unit"
 
 # every TEST target defined in testing/unit/Makefile
-TESTS=(alu reduce mult shift adder_tree mac pe pwl vrf srf scu permute)
+TESTS=(alu reduce mult shift adder_tree mac pe pwl requant vcu vrf srf scu permute)
 
 cd "${UNIT_DIR}"
 
