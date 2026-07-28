@@ -3,10 +3,8 @@
 // Owner:       zsaghir
 // Purpose:     microprogram-driven nonlinear vector unit top
 // =====================================================================
-import npe_pkg::*;
-
 module nvu_top
-
+  import npe_pkg::*;
 #(
   parameter string MPROG_FILE = "nvu_prog.hex",
   parameter string GELU_FILE  = "gelu.hex",
@@ -604,8 +602,18 @@ module nvu_top
 
   always_comb begin
     lsu_store_data = vrf_rdata[6];
-    for (int i = 0; i < LANES; i++)
-      if (!lane_mask_q[i]) lsu_store_data[i*ELEM_W +: ELEM_W] = '0;
+    for (int i = 0; i < LANES; i++) begin
+      if (!lane_mask_q[i]) begin
+        // MIB/NMEM expose whole-vector writes without per-lane enables.
+        // Preserve inactive tail lanes instead of overwriting the following
+        // row/allocation when dim_n is smaller than LANES (e.g. softmax N=16).
+        unique case (lsu_mem_q)
+          MEM_NMEM: lsu_store_data[i*ELEM_W +: ELEM_W] = nmem_rdata[i];
+          MEM_MIB:  lsu_store_data[i*ELEM_W +: ELEM_W] = mib_rdata[i];
+          default:  lsu_store_data[i*ELEM_W +: ELEM_W] = '0;
+        endcase
+      end
+    end
   end
 
   lsu #(.DATA_W(VRWIDTH)) u_lsu (

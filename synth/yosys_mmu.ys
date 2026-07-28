@@ -1,0 +1,15 @@
+# =====================================================================
+# File:   synth/yosys_mmu.ys     Owner: j782yang
+# Purpose: area estimate of the MMU compute core (goal #4: area/frequency
+#          via synthesis; no physical board). Generic synth + gate stats.
+# Usage:   yosys synth/yosys_mmu.ys   (install: brew install yosys)
+# Note:    behavioral memories (mib/mmem) are excluded — they synthesize to
+#          registers, which is not how BRAM maps on an FPGA. We synthesize
+#          the compute core (PE array + quantize) and report LUT-equivalent
+#          gate counts; Vivado out-of-context runs give the FPGA numbers.
+# =====================================================================
+read_verilog -sv rtl/common/npe_pkg.sv rtl/mmu/mac.sv rtl/mmu/adder_tree.sv rtl/mmu/pe.sv rtl/mmu/mmu_pipeline.sv
+hierarchy -top mmu_pipeline
+proc; opt; fsm; opt; memory; opt
+techmap; opt
+stat -tech cmos
