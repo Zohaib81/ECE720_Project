@@ -4,10 +4,8 @@
 // Purpose:     Vector Compute Unit integrating the existing ALU,
 //              multiplier, shifter, reduction, permutation, and PWL units.
 // =====================================================================
-import npe_pkg::*;
-
 module vcu
-
+  import npe_pkg::*;
 #(
   parameter int W     = MMEM_WIDTH,
   parameter int LANES = VRWIDTH / W,
@@ -78,6 +76,23 @@ module vcu
         sat_mult = {1'b1, {(W-1){1'b0}}};
       else
         sat_mult = value[W-1:0];
+    end
+  endfunction
+
+  function automatic logic signed [W-1:0] sat_lane_wide(
+      input logic signed [W:0] value
+  );
+    logic signed [W:0] max_value;
+    logic signed [W:0] min_value;
+    begin
+      max_value = {2'b00, {(W-1){1'b1}}};
+      min_value = {2'b11, {(W-1){1'b0}}};
+      if (value > max_value)
+        sat_lane_wide = {1'b0, {(W-1){1'b1}}};
+      else if (value < min_value)
+        sat_lane_wide = {1'b1, {(W-1){1'b0}}};
+      else
+        sat_lane_wide = value[W-1:0];
     end
   endfunction
 
@@ -178,12 +193,13 @@ module vcu
   );
 
   // The PWL units are instantiated in nvu_top, one per vector lane.
+  // Pack lane i into bits [i*W +: W], matching all memory/VRF views.
+  // Streaming concatenation reverses this mapping on some tools.
   always_comb begin
     pwl_x_if.data = '0;
     for (int i = 0; i < LANES; i++)
       pwl_x_if.data[i*W +: W] = a_lanes[i];
   end
-    
   assign pwl_x_if.valid = in_valid && (vcu_op == VCU_VNONLINEAR);
   assign pwl_y_if.ready = 1'b1;
 
@@ -196,6 +212,8 @@ module vcu
   logic dst_is_scalar_q;
   logic [LANES-1:0] lane_mask_q;
   logic signed [W-1:0] cmp_ge_q [LANES];
+  logic signed [W:0] add_wide_q [LANES];
+  logic signed [W:0] sub_wide_q [LANES];
   logic signed [SCALAR_MUL_W-1:0] scalar_mult_q [LANES];
   logic scalar_mult_valid_q;
 
@@ -208,7 +226,9 @@ module vcu
       lane_mask_q      <= '0;
       scalar_mult_valid_q <= 1'b0;
       for (int i = 0; i < LANES; i++) begin
-        cmp_ge_q[i]     <= '0;
+        cmp_ge_q[i]      <= '0;
+        add_wide_q[i]    <= '0;
+        sub_wide_q[i]    <= '0;
         scalar_mult_q[i] <= '0;
       end
     end else begin
@@ -223,6 +243,10 @@ module vcu
         for (int i = 0; i < LANES; i++) begin
           cmp_ge_q[i] <= ($signed(a_lanes[i]) >= $signed(b_lanes[i]))
                          ? W'(1) : '0;
+          add_wide_q[i] <= $signed({a_lanes[i][W-1], a_lanes[i]})
+                         + $signed({b_lanes[i][W-1], b_lanes[i]});
+          sub_wide_q[i] <= $signed({a_lanes[i][W-1], a_lanes[i]})
+                         - $signed({b_lanes[i][W-1], b_lanes[i]});
           if ((vcu_op == VCU_VMUL) && src1_is_scalar)
             scalar_mult_q[i] <= $signed(a_lanes[i]) * $signed(scalar1_data);
         end
@@ -233,22 +257,28 @@ module vcu
   // ------------------------------------------------------------------
   // Result selection
   // ------------------------------------------------------------------
+  logic signed [SCALAR_MUL_W-1:0] mult_full [LANES];
   logic signed [SCALAR_MUL_W-1:0] mult_shifted [LANES];
+  logic signed [SCALAR_MUL_W-1:0] round_bias;
 
   always_comb begin
+    if (imm_q == 0)
+      round_bias = '0;
+    else
+      round_bias = SCALAR_MUL_W'(1) <<< (imm_q - 1'b1);
+
     for (int i = 0; i < LANES; i++) begin
-      if (src1_is_scalar_q) begin
-        if (imm_q == 0)
-          mult_shifted[i] = scalar_mult_q[i];
-        else
-          mult_shifted[i] =
-              (scalar_mult_q[i]
-               + (SCALAR_MUL_W'(1) <<< (imm_q - 1'b1))) >>> imm_q;
-      end else begin
-        mult_shifted[i] =
-            {{(SCALAR_MUL_W-OUT_W){mult_y[i][OUT_W-1]}},
-             mult_y[i]} >>> imm_q;
-      end
+      if (src1_is_scalar_q)
+        mult_full[i] = scalar_mult_q[i];
+      else
+        mult_full[i] = {{(SCALAR_MUL_W-OUT_W){mult_y[i][OUT_W-1]}},
+                        mult_y[i]};
+
+      if (imm_q == 0)
+        mult_shifted[i] = mult_full[i];
+      else
+        // Match nvu_model._rq(): (product + 2^(sh-1)) >>> sh.
+        mult_shifted[i] = (mult_full[i] + round_bias) >>> imm_q;
     end
   end
 
@@ -259,7 +289,19 @@ module vcu
     srf_we    = 1'b0;
 
     unique case (op_q)
-      VCU_VADD, VCU_VSUB, VCU_VMIN, VCU_VMAX: begin
+      VCU_VADD: begin
+        vd_valid = alu_out_valid && !dst_is_scalar_q;
+        for (int i = 0; i < LANES; i++)
+          if (lane_mask_q[i]) vd_data[i] = sat_lane_wide(add_wide_q[i]);
+      end
+
+      VCU_VSUB: begin
+        vd_valid = alu_out_valid && !dst_is_scalar_q;
+        for (int i = 0; i < LANES; i++)
+          if (lane_mask_q[i]) vd_data[i] = sat_lane_wide(sub_wide_q[i]);
+      end
+
+      VCU_VMIN, VCU_VMAX: begin
         vd_valid = alu_out_valid && !dst_is_scalar_q;
         for (int i = 0; i < LANES; i++)
           if (lane_mask_q[i]) vd_data[i] = alu_y[i];

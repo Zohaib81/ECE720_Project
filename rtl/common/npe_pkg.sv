@@ -13,7 +13,7 @@ package npe_pkg;
 
   // MMU
   localparam int NUM_PE_PAPER = 128;
-  localparam int NUM_PE_SIM   = 8;
+  localparam int NUM_PE_SIM   = 16;
   // Used during simulation to test paper values or for faster sims
   `ifdef SIM
       localparam int NUM_PE = NUM_PE_SIM;
