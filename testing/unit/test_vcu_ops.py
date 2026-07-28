@@ -136,11 +136,18 @@ async def test_vcu_add_saturates(dut):
     """VADD must SATURATE on overflow, per the software golden.
 
     sw/sim/nvu_model.py::vadd is `_sat16(a + b)` — "Saturating elementwise add".
-    vcu_alu implements exactly that at OP_ADDS (3'd6), but vcu.sv's opcode map
-    selects OP_ADD (3'd0), which wraps. The saturating adder is never reached.
+    vcu.sv satisfies this with a wide registered sum saturated on the way out
+    (`sat_lane_wide(add_wide_q[i])`), not through a vcu_alu opcode; VSUB is
+    handled the same way. The ALU's own add/sub results are unused, and its
+    OP_ADDS (3'd6) is dead code.
 
-    The NVU integration VADD passes only because its operands are +/-1024, so no
-    sum can overflow; this pins the convention at the boundary instead.
+    Originally written against a wrapping implementation — vcu.sv selected
+    vcu_alu's OP_ADD (3'd0) and never reached OP_ADDS — which this test caught
+    at 32767 + 1 -> -32768.
+
+    The NVU integration VADD passes either way, because its operands are
+    +/-1024 and no sum can overflow; this pins the convention at the boundary
+    instead.
     """
     cocotb.start_soon(Clock(dut.clk, 10, units="ns").start())
     await reset(dut)

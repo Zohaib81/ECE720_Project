@@ -124,12 +124,12 @@ Stated explicitly rather than left implicit.
 
 2. **rsqrt table accuracy (open).** Measured against `1/√x`, the table carries **~29% relative error over x = 25–50** and **~41% over x = 50–100**: `slope[29]` quantizes to 0, so the segment is flat at 36 while true rsqrt falls from 36.2 to 25.6. Both the RTL and the golden reproduce this consistently, so every current test passes on it. LAYERNORM passed at the operand ranges exercised here; whether the encoder's actual variance reaches that range is **unanswered** (query outstanding with akhatgar).
 
-3. **End-to-end unrun.** `npe_top` was an empty stub until `dec1243` (Jul 26). All e2e inputs are staged — `tb_npe.sv`, `test_encoder.py`, Makefile, and the five compiled artifacts. Not yet exercised.
+3. **End-to-end unrun.** `npe_top` was an empty stub until `dec1243` (Jul 26) and is now fully wired, so this is **no longer blocked on the DUT**. `run_e2e.sh` remains a placeholder that exits non-zero rather than report coverage it does not have. All other e2e inputs are staged — `tb_npe.sv`, `test_encoder.py`, Makefile, and the five compiled artifacts. Wiring and running it is the Week 9 headline item.
 
 4. **Design limitations recorded as passing tests** (flagged to zsaghir, possibly intentional):
    - **VSHIFT is SRA-only through the VCU** — `vcu.sv` hardwires `u_shift.op` to `1'b1`; `vcu_shift`'s SLL path has no route.
    - **VPERMUTE `op` and `amt` alias** — both are taken from the same immediate (`op = imm[1:0]`, `amt = imm[2:0]`), so with LANES=8, ROTL is reachable only at amt ∈ {0,4} and ROTR at {1,5}. Six of eight rotate distances are unreachable.
-   - **No saturating subtract opcode** in `vcu_alu`, though `nvu_model`'s layernorm uses `_sat16(row − mean)` and calls it VSSUB. Open question.
+   - *Dead logic, not a defect:* saturating add/sub are implemented in `vcu.sv` as wide registered sums saturated on output, so `vcu_alu`'s add/sub results are discarded and its `OP_ADDS` (3'd6) is unreachable.
 
 5. **Coverage is directed, not formal.** No functional-coverage instrumentation or constrained-random regression; confidence rests on golden-model equivalence over directed and randomised vectors.
 
