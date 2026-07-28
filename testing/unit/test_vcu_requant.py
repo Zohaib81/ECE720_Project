@@ -129,7 +129,12 @@ async def test_vcu_requant(dut):
         (3, 128, 8, "exact half, positive"),
         (-3, 128, 8, "exact half, negative"),
         (5, (1 << 14) + (1 << 13), 15, "above half, positive"),
-        (-5, (1 << 14) + (1 << 13), 15, "above half, negative"),
+        # Negating an above-half product does NOT stay above half: both shifts
+        # floor, so what matters is the fraction ABOVE the floor. 5*24576 >> 15
+        # is 3.75 (fraction .75, discriminates) but -5*24576 is -3.75, whose
+        # fraction above floor(-4) is .25 — both conventions then give -4.
+        # -3*24576 = -2.25 keeps the fraction at .75 where they diverge.
+        (-3, (1 << 14) + (1 << 13), 15, "above half, negative"),
     ]
     for a, scalar, sh, note in HALFWAY:
         prod = a * scalar
