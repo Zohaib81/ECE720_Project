@@ -3,10 +3,8 @@
 // Owner:       zsaghir
 // Purpose:     microprogram controller with row/chunk/pass iteration
 // =====================================================================
-import npe_pkg::*;
-
 module mpc
-
+  import npe_pkg::*;
 #(
   parameter string PROG_FILE = "nvu_prog.hex"
 )(
@@ -94,6 +92,8 @@ module mpc
   logic [31:0] prog_mem [0:PROG_DEPTH-1];
 
   initial begin
+    if (PROG_FILE == "")
+      $fatal(1, "mpc: PROG_FILE must name a valid microprogram image");
     $readmemh(PROG_FILE, prog_mem);
   end
 

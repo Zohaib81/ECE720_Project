@@ -17,7 +17,10 @@ module npe_top
     parameter string MPROG_FILE = "",
     parameter string GELU_FILE  = "",
     parameter string EXP_FILE   = "",
-    parameter string RSQRT_FILE = ""
+    parameter string RSQRT_FILE = "",
+    // Retained for compatibility with older build scripts. The current NVU
+    // has GELU/EXP/RSQRT tables only, so AUX_FILE is intentionally unused.
+    parameter string AUX_FILE   = ""
 ) (
     input  logic                     clk,
     input  logic                     rst_n,
@@ -37,6 +40,17 @@ module npe_top
     localparam int MRU_BEATS_PER_VECTOR = LANES / BUS_ELEMS;
     localparam int MRU_BEAT_W = (MRU_BEATS_PER_VECTOR <= 1)
                               ? 1 : $clog2(MRU_BEATS_PER_VECTOR);
+
+    // The existing MRU presents an external-memory BUS_ELEMS-wide stream,
+    // whereas the existing NMEM exposes a LANES-wide write port. The adapter
+    // below collects BUS_ELEMS beats into one complete NMEM vector. MIB writes
+    // do not need this adapter because MIB already has a BUS_ELEMS write port.
+    initial begin
+        if ((LANES % BUS_ELEMS) != 0)
+            $fatal(1, "npe_top: LANES must be an integer multiple of BUS_ELEMS");
+        if (LANES > (MACS_PER_PE * NUM_PE))
+            $fatal(1, "npe_top: MIB grid view is too narrow for one NVU vector");
+    end
 
     // ==================================================================
     // ICU command interfaces
