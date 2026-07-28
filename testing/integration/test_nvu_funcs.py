@@ -30,36 +30,41 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "..", "..", "sw", "sim"))
 import nvu_model  # noqa: E402
 
-LANES, NUM_PE = 8, 8
 OP_GELU, OP_SOFTMAX, OP_LAYERNORM, OP_VADD, OP_COPY = 0x20, 0x21, 0x22, 0x23, 0x24
 MEM_EXT, MEM_MIB, MEM_MMEM, MEM_NMEM = 0, 1, 2, 3
 FLG_RESIDUAL = 1 << 4
 
 
-async def mmem_poke(dut, base, mat):
-    """Preload MMEM through the MMU write port, NUM_PE elements per beat."""
+async def poke(dut, port, base, mat):
+    """Preload a memory through its testbench write port, one full beat per cycle.
+
+    Beat width is read from the DUT, never hardcoded. These ports are sized by
+    npe_pkg (MMEM by NUM_PE, NMEM by LANES) and those move with the simulation
+    sizing — NUM_PE went 8 -> 16 in week 9. Stepping by the true port width also
+    drives every lane on every beat; an earlier version stepped by 8 into a
+    wider port and only produced correct memory because each beat's undriven
+    tail happened to be overwritten by the next one.
+    """
+    data = getattr(dut, f"{port}_poke_data")
+    w = len(data)
     flat = np.asarray(mat).flatten().tolist()
-    for off in range(0, len(flat), NUM_PE):
-        beat = flat[off:off + NUM_PE] + [0] * (NUM_PE - len(flat[off:off + NUM_PE]))
-        for i in range(NUM_PE):
-            dut.mmem_poke_data[i].value = int(beat[i])
-        dut.mmem_poke_base.value = base + off
-        dut.mmem_poke_we.value = 1
+    for off in range(0, len(flat), w):
+        beat = list(flat[off:off + w])
+        beat += [0] * (w - len(beat))                 # zero-pad the last beat
+        for i in range(w):
+            data[i].value = int(beat[i])
+        getattr(dut, f"{port}_poke_base").value = base + off
+        getattr(dut, f"{port}_poke_we").value = 1
         await RisingEdge(dut.clk)
-    dut.mmem_poke_we.value = 0
+    getattr(dut, f"{port}_poke_we").value = 0
+
+
+async def mmem_poke(dut, base, mat):
+    await poke(dut, "mmem", base, mat)
 
 
 async def nmem_poke(dut, base, mat):
-    """Preload NMEM through the LSU write port, LANES elements per beat."""
-    flat = np.asarray(mat).flatten().tolist()
-    for off in range(0, len(flat), LANES):
-        beat = flat[off:off + LANES] + [0] * (LANES - len(flat[off:off + LANES]))
-        for i in range(LANES):
-            dut.nmem_poke_data[i].value = int(beat[i])
-        dut.nmem_poke_base.value = base + off
-        dut.nmem_poke_we.value = 1
-        await RisingEdge(dut.clk)
-    dut.nmem_poke_we.value = 0
+    await poke(dut, "nmem", base, mat)
 
 
 async def run_op(dut, op, dst_mem, dst, s0_mem, s0, M, N,
@@ -110,6 +115,9 @@ async def test_nvu_all_functions(dut):
         getattr(dut, sig).value = 0
     dut.nmem_dbg_addr.value = 0
     dut.mib_dbg_addr.value = 0
+    # widths come from the DUT (npe_pkg sizing), so nothing is left undriven
+    NUM_PE = len(dut.mmem_poke_data)
+    LANES = len(dut.nmem_poke_data)
     for i in range(NUM_PE):
         dut.mmem_poke_data[i].value = 0
     for i in range(LANES):
@@ -118,6 +126,7 @@ async def test_nvu_all_functions(dut):
         await RisingEdge(dut.clk)
     dut.rst_n.value = 1
     await RisingEdge(dut.clk)
+    dut._log.info("tb_nvu sizing: NUM_PE=%d, LANES=%d", NUM_PE, LANES)
 
     rng = np.random.RandomState(21)
     M, N = 4, 32                                   # N % LANES == 0

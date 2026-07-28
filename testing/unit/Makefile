@@ -11,6 +11,8 @@
 #   make TEST=mac           # mmu/mac
 #   make TEST=pe            # mmu/pe
 #   make TEST=pwl           # nvu/pwl_unit (via tb_pwl wrapper, all 3 tables)
+#   make TEST=requant       # nvu/vcu VMUL requantize rounding (via tb_vcu)
+#   make TEST=vcu           # nvu/vcu remaining result paths (via tb_vcu)
 #   make TEST=vrf           # nvu/vrf
 #   make TEST=srf           # nvu/srf
 #   make TEST=scu           # nvu/scu
@@ -101,8 +103,36 @@ else ifeq ($(TEST),pwl)
   # pwl_unit has benign width-mismatch lint that Verilator otherwise treats as
   # fatal; don't let it block the functional test (flagged to zsaghir).
   COMPILE_ARGS    += -Wno-WIDTHTRUNC -Wno-WIDTHEXPAND
+
+# vcu has handshake_if ports (the PWL channel) -> drive it through tb_vcu, which
+# ties that channel off. Pulls in every functional unit vcu instantiates. This
+# target covers the VMUL requantize shift, which the per-unit tests never reach:
+# vcu_mult emits the raw product and the >>imm rounding happens in vcu.sv.
+else ifeq ($(TEST),requant)
+  VERILOG_SOURCES := $(RTL_COMMON)/npe_pkg.sv $(RTL_COMMON)/handshake_if.sv \
+                     $(RTL_NVU)/vcu_alu.sv $(RTL_NVU)/vcu_mult.sv \
+                     $(RTL_NVU)/vcu_shift.sv $(RTL_NVU)/vcu_reduce.sv \
+                     $(RTL_NVU)/vcu_permute.sv $(RTL_NVU)/vcu.sv tb_vcu.sv
+  TOPLEVEL        := tb_vcu
+  MODULE          := test_vcu_requant
+  COMPILE_ARGS    += -GLANES=8 -GW=16
+  # same benign width lint as the pwl target (vcu mixes 16/64-bit scalar paths)
+  COMPILE_ARGS    += -Wno-WIDTHTRUNC -Wno-WIDTHEXPAND
+
+# same tb_vcu wrapper, the remaining result-selection paths: ALU ops, VCMP
+# (computed in vcu.sv itself), VSHIFT, reductions to the SRF port, permute,
+# lane masking, dst_is_scalar routing, and scalar broadcast saturation.
+else ifeq ($(TEST),vcu)
+  VERILOG_SOURCES := $(RTL_COMMON)/npe_pkg.sv $(RTL_COMMON)/handshake_if.sv \
+                     $(RTL_NVU)/vcu_alu.sv $(RTL_NVU)/vcu_mult.sv \
+                     $(RTL_NVU)/vcu_shift.sv $(RTL_NVU)/vcu_reduce.sv \
+                     $(RTL_NVU)/vcu_permute.sv $(RTL_NVU)/vcu.sv tb_vcu.sv
+  TOPLEVEL        := tb_vcu
+  MODULE          := test_vcu_ops
+  COMPILE_ARGS    += -GLANES=8 -GW=16
+  COMPILE_ARGS    += -Wno-WIDTHTRUNC -Wno-WIDTHEXPAND
 else
-  $(error unknown TEST '$(TEST)' — use alu, reduce, mult, shift, adder_tree, mac, pe, pwl, vrf, srf, scu, or permute)
+  $(error unknown TEST '$(TEST)' — use alu, reduce, mult, shift, adder_tree, mac, pe, pwl, requant, vcu, vrf, srf, scu, or permute)
 endif
 
 EXTRA_ARGS += --trace

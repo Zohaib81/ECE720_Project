@@ -16,8 +16,10 @@ peeks it back out through MMEM's debug port and compares to mmu_model.matmul()
 (exact integer Q8.8 matmul -> atol=0). Covers plain, bias, transpose+scale, and
 ACC_EN K-tiling.
 
-Requires NUM_PE = 8 in npe_pkg (N % NUM_PE == 0 with N=16, and 128 PEs make the
-sim intractable) — this is the sim-sizing decision owned by the MMU/pkg owners.
+Requires N % NUM_PE == 0. NUM_PE is the npe_pkg sim sizing (NUM_PE_SIM, 16 as of
+week 9; the paper's 128 makes the sim intractable) and is owned by the MMU/pkg
+owners — N=16 below divides both 8 and 16, so the test survives that change.
+BUS below is BUS_ELEMS, a separate parameter that is not tied to NUM_PE.
 """
 import os
 import sys
@@ -97,7 +99,7 @@ async def test_mmu_matmul_vs_golden(dut):
     await RisingEdge(dut.clk)
 
     rng = np.random.RandomState(11)
-    M, K, N = 4, 32, 16                     # K % 16 == 0, N % NUM_PE == 0 (NUM_PE=8)
+    M, K, N = 4, 32, 16                     # K % 16 == 0, N % NUM_PE == 0 (8 or 16)
 
     A = rng.randint(-2000, 2000, (M, K)).astype(np.int64)
     B = rng.randint(-2000, 2000, (K, N)).astype(np.int64)
