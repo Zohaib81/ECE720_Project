@@ -32,19 +32,29 @@ import pwl_fixed    # noqa: E402
 
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tables")
 
-# (name, float fn, range, float-knot error target, segment budget)
+# (name, float fn, range, error target, segment budget[, relative-metric])
 SPECS = [
     ("gelu",  pwl.gelu,  (-8.0, 8.0),     0.004, 30),
     ("exp",   pwl.fexp,  (-11.0, 0.0),    0.004, 30),
-    ("rsqrt", pwl.rsqrt, (1.0 / 64, 100.0), 0.02, 32),  # <=31 segments fit the table; build_table asserts if exceeded
+    # rsqrt: RELATIVE-error segmentation on the workload-sized domain.
+    # Measured encoder variance+eps range is 0.38..9.1 real units (LN1 ~0.4,
+    # LN2 ~6.4..9.1 across seq 16/32, multiple seeds); domain [0.125, 32] gives
+    # ~3x headroom on both ends, clamping outside. Lifting the floor off 1/64
+    # also removes the saturated Q8.8 slopes of the ultra-steep left edge. Relative metric keeps the tail's slope
+    # codes nonzero (the old absolute-0.02 fit on (..,100] quantized the last
+    # slopes to -1/0 -> up to 41% relative error past x=50, latent but wrong).
+    ("rsqrt", pwl.rsqrt, (0.125, 32.0), 0.02, 31, True),
 ]
 
 
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     report = []
-    for name, fn, rng, err, segs in SPECS:
-        kx, kv = pwl.gen_knots(fn, x_range=rng, max_err=err, max_segments=segs)
+    for spec in SPECS:
+        name, fn, rng, err, segs = spec[:5]
+        rel = spec[5] if len(spec) > 5 else False
+        kx, kv = pwl.gen_knots(fn, x_range=rng, max_err=err, max_segments=segs,
+                               rel=rel)
         table = pwl_fixed.build_table(kx, kv)
         path = os.path.join(OUT_DIR, f"{name}.hex")
         pwl_fixed.table_to_hexfile(table, path)
