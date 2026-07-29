@@ -5,41 +5,40 @@
 # Usage:       (1) cd sw && python3 compiler/encoder_program.py --seq 16
 #              (2) cd testing/e2e && make
 # =====================================================================
-TOPLEVEL_LANG ?= verilog
-SIM           ?= verilator
+SIM ?= verilator
+TOPLEVEL_LANG := verilog
 
-REPO   := $(abspath $(shell pwd)/../..)
-RTL    := $(REPO)/rtl
-TABLES := $(REPO)/sw/sim/tables
-BUILD  := $(REPO)/sw/compiler/build
+REPO := $(abspath ../..)
 
-COMMON := $(RTL)/common/npe_pkg.sv \
-          $(RTL)/common/handshake_if.sv
+# Compile package and interface first, then the remaining design.
+PKG_IF_SOURCES := \
+	$(REPO)/rtl/common/npe_pkg.sv \
+	$(REPO)/rtl/common/handshake_if.sv
 
-VERILOG_SOURCES := $(COMMON) \
-  $(RTL)/mmu/mac.sv $(RTL)/mmu/adder_tree.sv $(RTL)/mmu/pe.sv \
-  $(RTL)/mmu/mmu_pipeline.sv $(RTL)/mmu/mmu_top.sv \
-  $(RTL)/nvu/vcu_alu.sv $(RTL)/nvu/vcu_mult.sv $(RTL)/nvu/vcu_shift.sv \
-  $(RTL)/nvu/vcu_reduce.sv $(RTL)/nvu/vcu_permute.sv $(RTL)/nvu/pwl_unit.sv \
-  $(RTL)/nvu/vcu.sv $(RTL)/nvu/vrf.sv $(RTL)/nvu/srf.sv $(RTL)/nvu/scu.sv \
-  $(RTL)/nvu/lsu.sv $(RTL)/nvu/mpc.sv $(RTL)/nvu/nvu_top.sv \
-  $(RTL)/mem/mib.sv $(RTL)/mem/mmem.sv $(RTL)/mem/nmem.sv \
-  $(RTL)/mem/data_permute.sv $(RTL)/mem/arbiter.sv \
-  $(RTL)/mem/ext_mem_model.sv $(RTL)/mem/mru.sv $(RTL)/mem/mwu.sv \
-  $(RTL)/mem/icu.sv $(RTL)/top/npe_top.sv \
-  $(REPO)/testing/integration/tb_npe.sv
+RTL_SOURCES := $(shell find $(REPO)/rtl -type f -name '*.sv' \
+	! -path '$(REPO)/rtl/common/npe_pkg.sv' \
+	! -path '$(REPO)/rtl/common/handshake_if.sv' \
+	! -path '$(REPO)/rtl/top/npe_top_skeleton.sv' \
+	| sort)
 
-TOPLEVEL := tb_npe
-MODULE   := test_encoder
+VERILOG_SOURCES := $(PKG_IF_SOURCES) $(RTL_SOURCES) $(REPO)/testing/e2e/tb_npe_top.sv
+VERILOG_INCLUDE_DIRS := $(shell find $(REPO)/rtl -type d | sort)
 
-COMPILE_ARGS += -GPROG_FILE='"$(BUILD)/program.hex"' \
-                -GEXT_INIT='"$(BUILD)/ext_mem.hex"' \
-                -GMPROG_FILE='"$(BUILD)/nvu_prog.hex"' \
-                -GGELU_FILE='"$(TABLES)/gelu.hex"' \
-                -GEXP_FILE='"$(TABLES)/exp.hex"' \
-                -GRSQRT_FILE='"$(TABLES)/rsqrt.hex"'
+# Cocotb 2.x names
+COCOTB_TOPLEVEL := tb_npe_top
+COCOTB_TEST_MODULES := test_encoder
 
-# no --trace here: a multi-million-cycle run would produce a gigantic VCD.
-# For debugging, re-add EXTRA_ARGS += --trace and shrink --seq.
+# Cocotb 1.x compatibility
+TOPLEVEL := $(COCOTB_TOPLEVEL)
+MODULE := $(COCOTB_TEST_MODULES)
+
+COCOTB_HDL_TIMEUNIT := 1ns
+COCOTB_HDL_TIMEPRECISION := 1ps
+
+# --timing is needed for delays/Timer support. Keep warnings fatal at first by
+# removing -Wno-fatal after the integration is stable.
+COMPILE_ARGS += --timing -Wno-fatal -DSIM
+
+SIM_BUILD := sim_build/npe_encoder
 
 include $(shell cocotb-config --makefiles)/Makefile.sim

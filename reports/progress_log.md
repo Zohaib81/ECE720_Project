@@ -12,6 +12,197 @@ Tools: -
 
 Short weekly notes, newest on top. Detailed task state lives in GitLab issues/board.
 
+## Week 9
+Done:
+- j782yang:
+  - Supported final integration, synthesis documentation, and result collection activities.
+  - Assisted with project finalization and reporting.
+- zsaghir:
+  - Completed top-level bring-up through:
+    - `rtl/top/npe_top.sv`
+  - Achieved full encoder execution through the integrated design.
+  - Updated:
+    - `npe_pkg.sv`
+    - `nvu_top.sv`
+    - `pwl_unit.sv`
+    - `vcu.sv`
+    - `mpc.sv`
+  - Added:
+    - support for simulation sizing through `NUM_PE_SIM`
+    - partial-vector store preservation
+    - corrected PWL segment selection and saturation behavior
+    - saturating vector add/subtract
+    - round-half-up requantization behavior
+    - MPC initialization checks
+  - Verified full encoder execution reaches HALT.
+  - Achieved bit-exact agreement with the software golden model through the integrated RTL system.
+- akhatgar:
+  - Added the extensibility demonstration described in the paper:
+    - SiLU / Swish support through the existing PWL infrastructure
+  - Added:
+    - `gen_aux_silu.py`
+    - `tables/silu.hex`
+    - `test_silu.py`
+  - Demonstrated introduction of a new nonlinear function without RTL modification.
+  - Software suite status:
+    - 62 / 62 tests passing
+  - Verified SiLU approximation accuracy exceeds GELU-table accuracy.
+  - Continued report development:
+    - introduction
+    - software simulator
+    - results sections
+- sean.hua:
+  - Reviewed and integrated the final end-to-end validation flow.
+  - Updated:
+    - `testing/e2e/Makefile`
+    - `testing/e2e/test_encoder.py`
+    - `testing/e2e/tb_npe_top.sv`
+    - `testing/e2e/README.md`
+  - Migrated the e2e wrapper to an HDL-generated simulation clock.
+  - Executed the first successful full encoder RTL run.
+  - Verified:
+    - HALT reached successfully
+    - X1 output bit-exact against `golden.npz`
+    - X3 output bit-exact against `golden.npz`
+  - Measured:
+    - 1,463,261 RTL cycles
+  - Achieved:
+    - `FULL BERT ENCODER END-TO-END: PASS`
+  - Confirmed successful operation of:
+    - ICU
+    - MMU
+    - memory fabric
+    - NVU
+    - top-level integration
+- guneet.matharu:
+  - Added a software-verification tier to the regression framework.
+  - Added software checks for:
+    - golden-model correctness
+    - approximation-table correctness
+  - Added:
+    - `testing/README.md`
+  - Verified and closed the rsqrt-table issue.
+  - Independently measured:
+    - 1.83% worst-case relative error over the LayerNorm operating range
+  - Confirmed:
+    - sw tier PASS (72 checks)
+    - unit tier PASS (14/14)
+    - MMU integration PASS
+    - NVU integration PASS
+  - Updated regression flow:
+    - `testing/scripts/run_all.sh`
+  - Confirmed regenerated `golden.npz` as the new validation baseline.
+  
+Still going:
+- akhatgar:
+  - Results collection and measured-vs-model comparisons.
+- sean.hua:
+  - Final-report and poster support for end-to-end validation results.
+
+Blocked:
+- No functional RTL blockers remaining.
+- Remaining work consists of documentation, synthesis measurements, results collection, and final report preparation.
+
+Heads up:
+- guneet.matharu:
+  - Updated `golden.npz` should be used as the comparison baseline for future encoder runs.
+- akhatgar:
+  - Measured cycle-count results can be added to:
+    - `results/cycles_seq.csv`
+  - Regenerating the results tables requires rerunning:
+    - `collect_results.py`
+
+## Week 8
+Done:
+- j782yang:
+  - Added synthesis support for MMU area estimation:
+    - `synth/yosys_mmu.ys`
+  - Created a Yosys synthesis flow targeting:
+    - `mmu_pipeline.sv`
+  - Excluded behavioral memory models from synthesis estimates:
+    - `mib.sv`
+    - `mmem.sv`
+  - Added synthesis methodology documentation:
+    - `synth/README.md`
+  - Documented:
+    - Yosys area-estimation flow
+    - Vivado out-of-context synthesis flow
+    - planned comparison methodology against paper area/frequency results
+- zsaghir:
+  - Pushed the first functional draft of:
+    - `rtl/top/npe_top.sv` to `master`.
+  - Fixed nonlinear-input packing mismatches between:
+    - `nvu_top.sv`
+    - `vcu.sv`
+  - Resolved the GELU integration failure.
+  - Fixed Softmax rounding discrepancies by adding correct rounding behavior to vector-scalar multiplication.
+  - Continued top-level integration and bring-up testing.
+- guneet.matharu:
+  - Achieved fully green unit and integration tiers.
+  - Verification status:
+    - Unit: 14 / 14 PASS
+    - MMU integration: PASS
+    - NVU integration: PASS
+  - Verified all NVU functions bit-exact against the software golden:
+    - COPY
+    - GELU
+    - VADD
+    - SOFTMAX
+    - LAYERNORM
+    - LAYERNORM + residual
+  - Added:
+    - `tb_vcu.sv`
+    - VCU result-selection verification tests
+  - Added unit coverage for:
+    - VMUL requantization
+    - VADD saturation
+    - VCMP
+    - VSHIFT
+    - reductions
+    - permute
+    - lane masking
+    - scalar routing
+  - Identified and reported RTL defects in:
+    - VMUL requantization
+    - VADD saturation behavior
+  - Verified fixes provided by Zsaghir.
+  - Updated integration tests so widths are derived directly from the DUT rather than hardcoded assumptions.
+  - Added:
+    - `reports/verification_report.md`
+  - Documented coverage, defect history, known gaps, and verification methodology.
+- akhatgar:
+  - Continued compiler, golden-model, and verification support during final NVU bring-up.
+  - Supported debugging and validation using:
+    - `golden.npz`
+    - `manifest.json`
+    - generated encoder artifacts
+  - Assisted Verification and RTL owners with expected outputs during GELU and Softmax debugging.
+- sean.hua:
+  - Continued maintaining the end-to-end validation infrastructure.
+  - Supported top-level bring-up and integration testing.
+  - Coordinated e2e validation requirements with:
+    - `npe_top.sv`
+    - verification infrastructure
+    - compiler artifacts
+
+Still going:
+- zsaghir:
+  - Top-level validation of `npe_top.sv`.
+  - Continued end-to-end integration testing.
+- akhatgar:
+  - Progress Report 2 finalization.
+  - Ongoing compiler and golden-model support.
+
+Blocked:
+- Full encoder execution remained pending final top-level validation through `npe_top.sv`.
+
+Heads up:
+- j782yang:
+  - MMU/NVU rows in `results/synth_results.md` still require actual synthesis runs to populate measured area figures.
+- guneet.matharu:
+  - Verification tiers are fully green.
+  - End-to-end execution remains the final major validation milestone.
+
 ## Week 7
 Done:
 - j782yang:
@@ -41,6 +232,24 @@ Done:
   - Updated documentation to reflect the final memory-fabric datapath:
     - `mru -> mib -> mmu -> mmem -> nvu -> nmem`
     - `-> data_permute -> arbiter -> mwu -> external memory`
+- zsaghir:
+  - Continued NVU integration bring-up and debugging.
+  - Fixed the GELU PWL-retire deadlock identified during NVU integration testing.
+  - Updated:
+    - `mpc.sv`
+    - `pwl_unit.sv`
+    to resolve nonlinear-operation completion issues.
+  - Increased PWL support to fully support the frozen coefficient tables.
+  - Fixed MMU integration issues caused by parameter and naming inconsistencies.
+  - Continued development of:
+    - `rtl/top/npe_top.sv`
+- akhatgar:
+  - Continued golden-model and compiler support during integration bring-up.
+  - Provided expected tensor locations and reference outputs from:
+    - `manifest.json`
+    - `golden.npz`
+  - Assisted MMU, NVU, and end-to-end debugging using compiler-generated artifacts.
+  - Began drafting Progress Report 2.
 - sean.hua:
   - Completed the encoder end-to-end validation test:
     - `testing/e2e/test_encoder.py`
@@ -51,19 +260,61 @@ Done:
     - bit-exact X1/X3 comparison against `golden.npz`
     - performance-model reporting
   - Performed the first full end-to-end elaboration attempt.
-  - Confirmed the end-to-end test infrastructure is ready for encoder execution.
+  - Completed the end-to-end test infrastructure required for encoder execution.
   - Localized the remaining blocker to:
     - `rtl/top/npe_top.sv`
-
+- guneet.matharu:
+  - Added a full regression rail:
+    - `testing/scripts/run_all.sh`
+  - Implemented single-command execution of:
+    - unit tests
+    - integration tests
+    - e2e tests
+  - Fixed two false-pass bugs in the regression infrastructure:
+    - integration reporting could incorrectly pass failed cocotb tests
+    - e2e reporting could incorrectly pass without executing any test
+  - Updated regression scripts to detect:
+    - build failures
+    - missing `results.xml`
+    - cocotb assertion failures recorded in `results.xml`
+  - Rewrote `test_vrf.py` for the new 8R / 4W multi-port VRF implementation.
+  - Removed hardcoded width assumptions and derived interface sizes from the DUT.
+  - Added testing of:
+    - all four write ports
+    - write-port priority handling
+  - Improved GELU diagnostics to report:
+    - inputs
+    - RTL outputs
+    - golden outputs
+    - matching element counts
+  - Expanded PWL unit-test coverage:
+    - full-domain knot-derived sweeps
+    - clamp-segment coverage
+    - segment-selection validation
+  - Executed and merged the Week 7 regression flow.
 
 Still going:
+- akhatgar:
+  - Progress Report 2 finalization.
+  - Golden-vector and address-map support for top-level integration.
+- zsaghir:
+  - Top-level integration through `rtl/top/npe_top.sv`.
+  - Remaining NVU bring-up issues uncovered after GELU execution was restored.
 
 Blocked:
 - sean.hua:
   - End-to-end encoder execution is blocked because:
-    - `rtl/top/npe_top.sv` is currently an unimplemented stub.
-    - `tb_npe.sv` cannot elaborate until `module npe_top` is implemented.
-  - All compiler artifacts, validation infrastructure, and encoder testbenches are staged and verified.
+    - `rtl/top/npe_top.sv` has not yet been completed.
+    - The e2e testbench cannot elaborate until the top-level DUT is available.
+  - Compiler artifacts, validation infrastructure, and encoder tests are staged and verified.
+- guneet.matharu:
+  - Unit-test status:
+    - 11 / 12 passing
+  - NVU integration status:
+    - COPY bit-exact
+    - GELU 4 / 128 correct
+  - Remaining GELU and VADD integration work is gated on unresolved NVU control-path issues.
+  - PWL testing exposed a shared segment-selection issue affecting clamp-segment behavior.
 
 Heads up:
 - j782yang:
@@ -71,10 +322,16 @@ Heads up:
     - `EXT_AW`
     - `MMEM_AW`
     - `NMEM_AW`
+- guneet.matharu:
+  - Verification status at end of Week 7:
+    - Unit: 11 / 12 PASS
+    - Integration (MMU): PASS
+    - Integration (NVU): COPY bit-exact, GELU failing
+    - e2e: not wired
 - sean.hua:
-  - First end-to-end elaboration attempt
-  - The remaining blocker before the full encoder run is completion of `rtl/top/npe_top.sv`.
-
+  - First end-to-end elaboration attempt successfully reached top-level integration.
+  - The remaining blocker before encoder execution is completion of:
+    - `rtl/top/npe_top.sv`
 
 ## Week 6
 Done:
