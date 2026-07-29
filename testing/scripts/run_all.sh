@@ -2,11 +2,11 @@
 # =====================================================================
 # File:        scripts/run_all.sh
 # Owner:       guneet.matharu
-# Purpose:     full regression rail: unit -> integration -> e2e in one pass,
-#              with a per-tier PASS/FAIL summary
-# Depends on:  scripts/run_unit.sh, run_integration.sh, run_e2e.sh
+# Purpose:     full regression rail: sw -> unit -> integration -> e2e in one
+#              pass, with a per-tier PASS/FAIL summary
+# Depends on:  scripts/run_sw.sh, run_unit.sh, run_integration.sh, run_e2e.sh
 # Integration: CI + local; one-command verification status for the reports
-# Tools:       verilator, cocotb
+# Tools:       verilator, cocotb, pytest
 # =====================================================================
 #
 # Deliberately NOT `set -e`: every tier runs even if an earlier one fails, so a
@@ -17,7 +17,11 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
-TIERS=(unit integration e2e)
+# `sw` runs first: it validates the golden model and the shipped tables against
+# mathematics. Every tier below checks RTL *against* that golden, and both sides
+# read the same .hex tables — so if the golden is wrong, their passes mean less
+# than they appear to.
+TIERS=(sw unit integration e2e)
 
 fail=0
 declare -A status
