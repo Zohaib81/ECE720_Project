@@ -8,7 +8,13 @@
 SIM ?= verilator
 TOPLEVEL_LANG := verilog
 
-REPO := $(abspath ../..)
+# RELATIVE paths (from testing/e2e/) — matches testing/unit and
+# testing/integration. An absolute $(abspath ../..) expands to a path that may
+# contain a space (e.g. ".../ECE720 Project/team-15"), and Make splits unquoted
+# paths on whitespace, so each source arrives at Verilator as two broken tokens.
+# A literal "../../rtl/..." string has no space, so Make keeps it as one token
+# and Verilator resolves the "../.." to the real path itself at open time.
+REPO := ../..
 
 # Compile package and interface first, then the remaining design.
 PKG_IF_SOURCES := \
@@ -21,7 +27,7 @@ RTL_SOURCES := $(shell find $(REPO)/rtl -type f -name '*.sv' \
 	! -path '$(REPO)/rtl/top/npe_top_skeleton.sv' \
 	| sort)
 
-VERILOG_SOURCES := $(PKG_IF_SOURCES) $(RTL_SOURCES) $(REPO)/testing/e2e/tb_npe_top.sv
+VERILOG_SOURCES := $(PKG_IF_SOURCES) $(RTL_SOURCES) tb_npe_top.sv
 VERILOG_INCLUDE_DIRS := $(shell find $(REPO)/rtl -type d | sort)
 
 # Cocotb 2.x names
@@ -39,6 +45,8 @@ COCOTB_HDL_TIMEPRECISION := 1ps
 # removing -Wno-fatal after the integration is stable.
 COMPILE_ARGS += --timing -Wno-fatal -DSIM
 
-SIM_BUILD := sim_build/npe_encoder
+# Build output goes OUTSIDE the repo, as in testing/unit and testing/integration:
+# it keeps the working tree clean and keeps the C++ build off any spaced path.
+SIM_BUILD := $(HOME)/cocotb_sim_build/e2e
 
 include $(shell cocotb-config --makefiles)/Makefile.sim

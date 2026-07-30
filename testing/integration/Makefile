@@ -4,8 +4,9 @@
 # Purpose:     cocotb + Verilator runner for the integration rungs
 # Usage:       make TEST=mmu      (MIB -> MMU -> MMEM matmul vs golden)
 #              make TEST=nvu      (MMEM -> NVU -> NMEM/MIB nonlinearities)
-#              make TEST=chain    (MATMUL -> SOFTMAX chained through npe_top)
 #              make all_integration
+#
+# Top-level (npe_top) coverage lives in the e2e tier — see testing/e2e/.
 # =====================================================================
 TOPLEVEL_LANG ?= verilog
 SIM           ?= verilator
@@ -44,17 +45,8 @@ else ifeq ($(TEST),nvu)
   COMPILE_ARGS += -GGELU_FILE='"$(TABLES)/gelu.hex"' \
                   -GEXP_FILE='"$(TABLES)/exp.hex"' \
                   -GRSQRT_FILE='"$(TABLES)/rsqrt.hex"'
-else ifeq ($(TEST),chain)
-  VERILOG_SOURCES := $(PKG) $(MMU_SRCS) $(NVU_SRCS) $(MEM_SRCS) \
-                     $(RTL)/mem/icu.sv $(RTL)/top/npe_top.sv tb_npe.sv
-  TOPLEVEL := tb_npe
-  MODULE := test_chain
-  COMPILE_ARGS += -GMPROG_FILE='"$(SW)/compiler/build/nvu_prog.hex"'
-  COMPILE_ARGS += -GGELU_FILE='"$(TABLES)/gelu.hex"' \
-                  -GEXP_FILE='"$(TABLES)/exp.hex"' \
-                  -GRSQRT_FILE='"$(TABLES)/rsqrt.hex"'
 else
-  $(error unknown TEST '$(TEST)')
+  $(error unknown TEST '$(TEST)' — use mmu or nvu)
 endif
 
 # Tracing is OFF by default. --trace-structs dumps the MIB/MMEM memory arrays
