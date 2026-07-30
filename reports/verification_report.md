@@ -1,8 +1,8 @@
 # Verification, Coverage & Accuracy Report
 
-**Owner:** guneet.matharu (Verification) · **Week 9** · measured on `testing/guneet/week9` after merging `origin/master` (incl. `6d10d74`, rsqrt table regeneration)
+**Owner:** guneet.matharu (Verification) · **Week 9** · measured on `testing/guneet/week9` after merging `origin/master`, including `6d10d74` (rsqrt table regeneration) and `c4660b7` (encoder harness)
 
-Reproduce with `bash testing/scripts/run_all.sh` from the repository root.
+**All four tiers pass.** Reproduce with `bash testing/scripts/run_all.sh` from the repository root — roughly 4 minutes, dominated by the end-to-end encoder run.
 
 ---
 
@@ -14,7 +14,7 @@ Reproduce with `bash testing/scripts/run_all.sh` from the repository root.
 | Unit | **14 / 14 pass** |
 | Integration — MMU | **PASS** — bit-exact across all four flag paths |
 | Integration — NVU | **PASS** — all six functions bit-exact |
-| End-to-end | **Not run** — see §5.3 |
+| End-to-end | **PASS** — full seq-16 encoder bit-exact vs golden, 1,463,261 cycles |
 
 RTL comparisons are **bit-exact (`atol = 0`)** against the software golden models in `sw/sim/`. Where a result below is described as "bit-exact", it means *the RTL reproduces the golden model exactly*.
 
@@ -110,7 +110,29 @@ Harness beat widths are read from the DUT (`len(dut.mmem_poke_data)`), not hardc
 
 ---
 
-## 5. Defect ledger
+## 5. End-to-end — full BERT encoder
+
+`bash testing/scripts/run_e2e.sh` · ~3 min wall-clock.
+
+The compiled seq-16 encoder program runs on `npe_top` (ICU + MMU + NVU + memory fabric) from `ext_mem.hex` until `HALT`, and both output regions are compared element-by-element against `golden.npz`.
+
+| Measure | Result |
+|---|---|
+| Instructions retired | 233 |
+| Cycles to HALT | **1,463,261** |
+| `X1` (16 × 768) | **bit-exact vs golden** |
+| `X3` (16 × 768) | **bit-exact vs golden** |
+| vs analytical perf model | 1,463,261 measured / 1,847,040 predicted — **ratio 0.79** |
+
+**Independently reproduced.** zsaghir first obtained this result on cocotb 2.0.1 / Verilator 5.050 / Python 3.12; it was re-run here on cocotb 1.9.2 / Verilator 5.032 / Python 3.14 and produced an **identical cycle count and instruction count**. The two runs also straddle the `golden.npz` regeneration (`2e9d1b6`): the original predates it, this one does not. That the result is unchanged confirms the refined rsqrt table did not perturb encoder output.
+
+The RTL completes in **21% fewer cycles than the analytical model predicts**, which is a discrepancy in the model's favour and is left for discussion in the final report rather than treated as a defect here.
+
+**Portability fix required.** The e2e Makefile used `$(abspath ../..)`, which expands to a path containing a space on a Windows-hosted clone (`.../ECE720 Project/team-15`); Make splits unquoted paths on whitespace, so every source reached Verilator as two broken tokens. Changed to relative paths and an out-of-tree `SIM_BUILD`, matching the unit and integration tiers. This was invisible on a space-free path — a reproducibility defect, not a logic one.
+
+---
+
+## 6. Defect ledger
 
 Defects found by this tier, each reported with a minimal repro and fixed by its owner.
 
@@ -145,7 +167,7 @@ Combined, the first two would have produced a **false accuracy sign-off**. Both 
 
 ---
 
-## 6. Known gaps and limitations
+## 7. Known gaps and limitations
 
 Stated explicitly rather than left implicit.
 
@@ -157,20 +179,26 @@ Stated explicitly rather than left implicit.
 
    **The methodological point is worth more than the fix:** the defect was invisible to every RTL test by construction, and the root cause was the *metric*, not the format — absolute-error fitting on a function spanning magnitudes. A second lesson pairs with it: the golden's input range is a **workload property**, so it must be measured, not assumed.
 
-3. **End-to-end unrun.** `npe_top` was an empty stub until `dec1243` (Jul 26) and is now fully wired, so this is **no longer blocked on the DUT**. `run_e2e.sh` remains a placeholder that exits non-zero rather than report coverage it does not have. Ownership is shared: bring-up is driven by sean.hua, `run_e2e.sh` is zsaghir's, and the accuracy sign-off against `golden.npz` is verification's. All other inputs are staged — `tb_npe.sv`, `test_encoder.py`, Makefile, and the five compiled artifacts.
+3. ~~**End-to-end unrun.**~~ **Closed (Week 9).** The full seq-16 encoder runs on `npe_top` and is bit-exact against the golden — see §5. `run_e2e.sh` is wired and the tier is in `run_all.sh`.
 
-4. **Design limitations recorded as passing tests** (flagged to zsaghir, possibly intentional):
+4. **No top-level coverage below full-encoder scale.** A `chain` target (a single `MATMUL → SOFTMAX` through `npe_top`) was declared in the integration Makefile but its test was never written, so it never ran; it has been removed rather than left as dead configuration. The full encoder subsumes it functionally, but is all-or-nothing: there is no intermediate rung between per-unit integration and a 1.5-million-cycle encoder run, which costs debuggability if the encoder regresses.
+
+5. **Design limitations recorded as passing tests** (flagged to zsaghir, possibly intentional):
    - **VSHIFT is SRA-only through the VCU** — `vcu.sv` hardwires `u_shift.op` to `1'b1`; `vcu_shift`'s SLL path has no route.
    - **VPERMUTE `op` and `amt` alias** — both are taken from the same immediate (`op = imm[1:0]`, `amt = imm[2:0]`), so with LANES=8, ROTL is reachable only at amt ∈ {0,4} and ROTR at {1,5}. Six of eight rotate distances are unreachable.
    - *Dead logic, not a defect:* saturating add/sub are implemented in `vcu.sv` as wide registered sums saturated on output, so `vcu_alu`'s add/sub results are discarded and its `OP_ADDS` (3'd6) is unreachable.
 
-5. **Coverage is directed, not formal.** No functional-coverage instrumentation or constrained-random regression; confidence rests on golden-model equivalence over directed and randomised vectors.
+6. **End-to-end verified at seq-16 only.** The project plan's contingency (§6, Risks) names *"a single encoder at sequence length 64/128"* as the primary deliverable if bring-up ran late. The measured result is **seq-16** — below that target. The compiler generates other lengths (`encoder_program.py --seq N`), and the run cost scales with the sequence, so a longer run is a matter of time rather than capability. Sequence lengths other than 16 are unverified.
 
-6. **Simulation sizing.** Functional verification runs at `NUM_PE_SIM = 16`, not the paper's 128. Results are functional, not performance.
+7. **Cycle count recorded, not reconciled.** Measured 1,463,261 vs the analytical model's 1,847,040 — the RTL is 21% faster than predicted. The milestone asks for the count to be *recorded against* the model, which it is, but the discrepancy is unexplained and needs a written explanation in the final report.
+
+8. **Coverage is directed, not formal.** No functional-coverage instrumentation or constrained-random regression; confidence rests on golden-model equivalence over directed and randomised vectors.
+
+9. **Simulation sizing.** Functional verification runs at `NUM_PE_SIM = 16`, not the paper's 128. Results are functional, not performance.
 
 ---
 
-## 7. Accuracy statement
+## 8. Accuracy statement
 
 At the time of measurement:
 
@@ -179,6 +207,8 @@ At the time of measurement:
 - The **NVU** reproduces `nvu_model.py` exactly for COPY, GELU, VADD, SOFTMAX, LAYERNORM and LAYERNORM+residual.
 - The **PWL unit** reproduces `pwl_fixed.eval_fixed()` exactly across all three tables and all segments, including clamps.
 
-Together these chain: the tables are correct against mathematics, the golden is correct against the tables, and the RTL is bit-exact against the golden. That is what makes the accuracy claim end-to-end at the block level rather than merely self-consistent.
+- The **full encoder** reproduces `golden.npz` exactly on both output regions for seq-16, in 1,463,261 cycles.
 
-**No claim is made about full-encoder accuracy, the accuracy target, or cycle count** — the end-to-end flow has not been executed.
+Together these chain: the tables are correct against mathematics, the golden is correct against the tables, the RTL is bit-exact against the golden at block level, and the assembled accelerator is bit-exact against the golden end-to-end. The accuracy claim is therefore anchored to mathematics rather than being merely self-consistent.
+
+**Scope of the claim.** Verified at seq-16 on a single encoder layer's program, at `NUM_PE_SIM = 16` rather than the paper's 128. Other sequence lengths, the full 12-layer stack, and paper-scale sizing are unverified. The 0.79 measured-to-predicted cycle ratio is reported, not explained — reconciling the performance model is outstanding.
