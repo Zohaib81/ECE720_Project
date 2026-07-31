@@ -10,7 +10,7 @@
 
 | Tier | Result |
 |---|---|
-| Software model | **72 / 72 pass** — golden and shipped tables vs mathematics |
+| Software model | **73 / 73 pass** — golden and shipped tables vs mathematics |
 | Unit | **14 / 14 pass** |
 | Integration — MMU | **PASS** — bit-exact across all four flag paths |
 | Integration — NVU | **PASS** — all six functions bit-exact |
@@ -22,13 +22,13 @@ Because the RTL and the golden read the **same** `.hex` approximation tables, no
 
 ---
 
-## 2. Software tier — 72 checks
+## 2. Software tier — 73 checks
 
 `bash testing/scripts/run_sw.sh`. Runs in seconds, needs no simulator.
 
 | Suite | Owner | Coverage |
 |---|---|---|
-| `sw/sim/tests/` (66) | akhatgar | Golden models, compiler, fixed-point, performance model, and `test_rsqrt_precision.py` — the rsqrt operating-band spec (≤2.5% over x = 0.3…10), slope health, and a **workload-margin regression** asserting the encoder's real variance range stays ≥2× inside both table ends |
+| `sw/sim/tests/` (67) | akhatgar | Golden models, compiler, fixed-point, performance model, and `test_rsqrt_precision.py` — the rsqrt operating-band spec (≤2.5% over x = 0.3…10), slope health, and a **workload-margin regression** asserting the encoder's real variance range stays ≥2× inside both table ends. Also a **parameter-drift guard** (`e008aae`) that parses `npe_pkg.sv` and fails if the performance model's geometry diverges from the RTL's |
 | `testing/sw/test_table_artifacts.py` (6) | guneet.matharu | The three **shipped** `.hex` files the RTL loads, vs float mathematics |
 
 The artifact check covers what neither existing suite did. `test_pwl_fixed.py` regenerates knots with `gen_knots()` and validates those — the generator, not the artifact — so a shipped table that drifted from the generator would pass. `test_rsqrt_precision.py` does load the shipped file, but only for rsqrt.
