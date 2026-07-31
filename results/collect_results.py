@@ -105,7 +105,8 @@ def main():
         points.append((a.seq, a.rtl_cycles))
     if points:
         rows = []
-        md.append("## Our RTL — measured vs model (sim size NUM_PE=8, LANES=8)\n")
+        md.append(f"## Our RTL — measured vs model (sim size "
+                  f"NUM_PE={pm.config.NUM_PE_SIM}, LANES={pm.config.LANES})\n")
         md.append("| seq | measured cycles | predicted | ratio |")
         md.append("|---|---|---|---|")
         for s, meas in sorted(set(points)):

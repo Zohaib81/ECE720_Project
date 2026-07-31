@@ -32,6 +32,11 @@ Table 3 itself is reproduced two ways: (a) cited paper measurements, and
 which is also what predict_rtl_cycles() uses for the RTL comparison.
 """
 import math
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import config  # noqa: E402  (sim-machine geometry, mirrors npe_pkg.sv)
 
 # ----------------------------------------------------------------------------
 # Paper constants (Khan et al., FPGA'21)
@@ -137,13 +142,23 @@ def nvu_cycles_ours(func, rows, row_len, lanes):
     return rows * per_row
 
 
-def predict_rtl_cycles(s, num_pe=8, macs_per_pe=16, lanes=8, bus_elems=8):
+def predict_rtl_cycles(s, num_pe=None, macs_per_pe=None, lanes=None,
+                       bus_elems=None):
     """
     Predicted cycle count for OUR Verilator RTL at simulation size, one BERT
     encoder LAYER, blocking in-order execution (v1: no MMU/NVU overlap, so we
     SUM engine cycles instead of overlapping them — documented difference vs
     the paper's pipelined NPE).
+
+    Machine geometry defaults to the SIM machine in config.py, which mirrors
+    rtl/common/npe_pkg.sv (NUM_PE_SIM / LANES / BUS_ELEMS). Never hardcode
+    these here: the RTL's sim scale has changed before (8 -> 16 PEs) and a
+    stale value silently skews the measured/predicted ratio.
     """
+    num_pe = config.NUM_PE_SIM if num_pe is None else num_pe
+    macs_per_pe = config.MACS_PER_PE if macs_per_pe is None else macs_per_pe
+    lanes = config.LANES if lanes is None else lanes
+    bus_elems = config.BUS_ELEMS if bus_elems is None else bus_elems
     mults = num_pe * macs_per_pe
     mm = bert_layer_macs(s) / mults
     e = bert_layer_elems(s)
@@ -176,6 +191,7 @@ if __name__ == "__main__":
     print("\nFigure 5 reproduction (% overhead vs NVU-2048):")
     for s, row in reproduce_fig5().items():
         print(f"  seq {s:4d}: " + "  ".join(f"NVU-{v}: {p:6.2f}%" for v, p in row.items()))
-    print("\nPredicted OUR-RTL cycles, 1 layer, sim size (NUM_PE=8, LANES=8):")
+    print(f"\nPredicted OUR-RTL cycles, 1 layer, sim size "
+          f"(NUM_PE={config.NUM_PE_SIM}, LANES={config.LANES}):")
     for s in (16, 64, 128):
         print(f"  seq {s:4d}: {predict_rtl_cycles(s):,}")

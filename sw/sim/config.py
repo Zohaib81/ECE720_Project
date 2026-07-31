@@ -24,9 +24,13 @@ NUM_PE        = 128     # processing elements (§5.3: "128 PEs")
 MACS_PER_PE   = 16      # MACs per PE  (§5.3: "16 MAC units each")
 NUM_MULT      = NUM_PE * MACS_PER_PE   # = 2048 multipliers total (§5.3)
 
-# For *RTL simulation* we can shrink the array so sims are fast; the SW model
-# always uses the paper value. RTL reads NUM_PE_SIM from npe_pkg; SW uses NUM_PE.
-NUM_PE_SIM    = 8       # tiny array for quick Verilator runs (override per-test)
+# For *RTL simulation* we shrink the array so sims are fast; the SW model
+# always uses the paper value for paper reproductions. predict_rtl_cycles()
+# uses the SIM machine below, which MUST track rtl/common/npe_pkg.sv
+# (guarded by test_perf_model.test_sim_machine_mirrors_npe_pkg — added after
+# the RTL moved to 16 PEs while the model still assumed 8, skewing the
+# measured/predicted ratio to 0.79).
+NUM_PE_SIM    = 16      # mirrors npe_pkg.sv NUM_PE_SIM
 
 # ---------------------------------------------------------------------
 # Data widths / fixed-point (paper §4.1.3, §5.4)
@@ -45,8 +49,12 @@ FRAC_BITS = {8: 4, 16: 8, 32: 16, 64: 32}
 # NVU — nonlinear vector unit (paper §6)
 # ---------------------------------------------------------------------
 VRWIDTH       = 512     # vector lane width = the NVU size knob (paper sweeps 256/512/1024)
+LANES         = VRWIDTH // MMEM_WIDTH   # = 32 elements/vector op (npe_pkg: VRWIDTH/ELEM_W)
 NUM_VREGS     = 32      # vector registers (§6.7: "32 ... registers")
 NVU_DISPATCH  = 5       # max micro-ops dispatched per cycle by the MPC (§6.1)
+
+# MRU/MWU external-bus width in elements (mirrors npe_pkg.sv BUS_ELEMS)
+BUS_ELEMS     = 8
 
 # ---------------------------------------------------------------------
 # PWL approximation (paper §4.2, Algorithm 1)
