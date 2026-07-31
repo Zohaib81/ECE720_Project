@@ -6,12 +6,17 @@
 # =====================================================================
 """Run from sw/:  python -m pytest sim/tests/test_perf_model.py -q"""
 import os
+import re
 import sys
 
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import config       # noqa: E402
 import perf_model as pm  # noqa: E402
+
+_REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+_NPE_PKG = os.path.join(_REPO, "rtl", "common", "npe_pkg.sv")
 
 # Figure 6, 16-bit MMU, ms (read off the paper's bar labels)
 PAPER_FIG6_16B = {
@@ -59,3 +64,25 @@ def test_8bit_anchor():
 def test_rtl_prediction_scales():
     c16, c64 = pm.predict_rtl_cycles(16), pm.predict_rtl_cycles(64)
     assert c64 > 2 * c16   # superlinear in seq (attention is quadratic)
+
+
+@pytest.mark.skipif(not os.path.exists(_NPE_PKG), reason="rtl tree not present")
+def test_sim_machine_mirrors_npe_pkg():
+    """predict_rtl_cycles() is only meaningful if the model's machine geometry
+    matches the RTL actually being simulated. Week 9 lesson: npe_pkg moved to
+    NUM_PE_SIM=16 while the model still assumed 8, so the e2e rail reported a
+    nonsense measured/predicted ratio of 0.79. This pins config.py's SIM
+    machine to rtl/common/npe_pkg.sv so the drift can never be silent again."""
+    src = open(_NPE_PKG).read()
+
+    def sv_int(name):
+        m = re.search(rf"localparam\s+int\s+{name}\s*=\s*(\d+)\s*;", src)
+        assert m, f"{name} not found in npe_pkg.sv"
+        return int(m.group(1))
+
+    assert config.NUM_PE_SIM == sv_int("NUM_PE_SIM")
+    assert config.MACS_PER_PE == sv_int("MACS_PER_PE")
+    assert config.VRWIDTH == sv_int("VRWIDTH")
+    assert config.BUS_ELEMS == sv_int("BUS_ELEMS")
+    # npe_pkg derives LANES = VRWIDTH / ELEM_W; config must agree
+    assert config.LANES == config.VRWIDTH // sv_int("ELEM_W")
