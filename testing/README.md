@@ -25,8 +25,21 @@ Expected on a healthy tree:
   sw           PASS
   unit         PASS
   integration  PASS
-  e2e          FAIL      <- not wired yet; see §5
+  e2e          PASS
+ALL TIERS PASSED
 ```
+
+**Runtime** — roughly 4 minutes warm, 6 on a cold build:
+
+| Tier | Warm | Notes |
+|---|---|---|
+| `sw` | ~11 s | no simulator |
+| `unit` | ~40 s | 14 targets |
+| `integration` | ~5 s | |
+| `e2e` | **~170 s** | 1.46 M cycles; add 1–2 min the first time Verilator builds it |
+
+The e2e test prints a progress line every 250,000 cycles, so a long silence is
+a hang rather than slow going.
 
 ---
 
@@ -101,7 +114,7 @@ testing/
 bash testing/scripts/run_sw.sh
 ```
 
-72 checks: akhatgar's `sw/sim/tests` suite (66) plus `testing/sw/test_table_artifacts.py` (6).
+73 checks: akhatgar's `sw/sim/tests` suite (67) plus `testing/sw/test_table_artifacts.py` (6).
 
 Runs **first**, and the ordering is deliberate. Every other tier compares RTL against the golden, and both sides read the same `.hex` approximation tables — so no RTL test can detect a table-quality defect; they agree bit-exactly on a wrong value. This tier is what makes an accuracy claim mean more than "RTL matches golden."
 
