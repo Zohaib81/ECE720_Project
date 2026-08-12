@@ -1,3 +1,5 @@
 # Measured RTL cycle counts from testing/e2e (make -C testing/e2e SEQ=<L>).
 # One row per run; collect_results.py folds these into measured_vs_model.csv.
 seq,measured_cycles
+16,1463261
+32,2048445

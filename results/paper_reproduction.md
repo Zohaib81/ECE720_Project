@@ -32,7 +32,12 @@ Shape check: marginal benefit of NVU-2048 over NVU-1024 — the paper's argument
 | NPE 16-bit, NVU-1024 | 73.86 | 73.69 |
 | NPE 8-bit, NVU-1024 | 135.52 | 135.14 |
 
-## Our RTL — measured vs model
+## Our RTL — measured vs model (sim size NUM_PE=16, LANES=32)
 
-Pending: populate `results/cycles_seq.csv` from the e2e runs (`make -C testing/e2e SEQ=<L>`), then re-run this script.
+| seq | measured cycles | predicted | ratio |
+|---|---|---|---|
+| 16 | 1,463,261 | 1,357,440 | 1.08 |
+| 32 | 2,048,445 | 1,832,064 | 1.12 |
+
+Gap sources (documented in progress_2): blocking in-order ICU (no MMU/NVU overlap) and per-command dispatch overhead; the paper overlaps engines (section 7.2.1).
 
