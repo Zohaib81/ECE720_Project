@@ -1,0 +1,3 @@
+seq,measured_cycles,predicted_cycles,ratio
+16,1463261,1357440,1.078
+32,2048445,1832064,1.118

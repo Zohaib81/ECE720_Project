@@ -59,7 +59,7 @@ BUS_ELEMS     = 8
 # ---------------------------------------------------------------------
 # PWL approximation (paper §4.2, Algorithm 1)
 # ---------------------------------------------------------------------
-PWL_MAX_SEGMENTS = 16   # upper bound on non-uniform segments per function (§4.2.2: <10 typical)
+PWL_MAX_SEGMENTS = 32   # table capacity; mirrors npe_pkg.sv (raised 16->32 with the 30-seg rsqrt fit)
 PWL_FUNCS        = ("gelu", "exp", "rsqrt")   # nonlinearities approximated via PWL
 
 # ---------------------------------------------------------------------
