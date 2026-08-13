@@ -2,13 +2,18 @@
 # File:   synth/yosys_mmu.ys     Owner: j782yang
 # Purpose: area estimate of the MMU compute core (goal #4: area/frequency
 #          via synthesis; no physical board). Generic synth + gate stats.
-# Usage:   yosys synth/yosys_mmu.ys   (install: brew install yosys)
+# Usage:   ./synth/run_synth.sh   (do NOT run this .ys directly)
 # Note:    behavioral memories (mib/mmem) are excluded — they synthesize to
 #          registers, which is not how BRAM maps on an FPGA. We synthesize
-#          the compute core (PE array + quantize) and report LUT-equivalent
-#          gate counts; Vivado out-of-context runs give the FPGA numbers.
+#          the compute core (PE array + quantize) and report gate counts;
+#          yosys_mmu_xilinx.ys gives the FPGA LUT/FF/DSP numbers.
+#
+#          Reads synth/build/mmu_flat.v, NOT the RTL directly: yosys's native
+#          Verilog frontend rejects the package import (`import npe_pkg::*;`)
+#          and the return-in-case in npe_pkg's dtype_width(). run_synth.sh
+#          runs sv2v first to flatten the SystemVerilog into plain Verilog.
 # =====================================================================
-read_verilog -sv rtl/common/npe_pkg.sv rtl/mmu/mac.sv rtl/mmu/adder_tree.sv rtl/mmu/pe.sv rtl/mmu/mmu_pipeline.sv
+read_verilog synth/build/mmu_flat.v
 hierarchy -top mmu_pipeline
 proc; opt; fsm; opt; memory; opt
 techmap; opt

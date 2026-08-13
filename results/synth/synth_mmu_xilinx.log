@@ -1,0 +1,129 @@
+3. Printing statistics.
+
+=== $paramod$d9df2eb9bc2b67bc9e9af84448f1f2d0c0f76964\adder_tree ===
+
+        +----------Local Count, excluding submodules.
+        | 
+      766 wires
+     5251 wire bits
+       87 public wires
+     3501 public wire bits
+        2 ports
+      548 port bits
+     1320 cells
+        9   CARRY4
+       39   LUT2
+      410   LUT3
+       62   LUT4
+       38   LUT5
+      523   LUT6
+      181   MUXF7
+       58   MUXF8
+
+=== mac ===
+
+        +----------Local Count, excluding submodules.
+        | 
+      108 wires
+      372 wire bits
+        8 public wires
+      116 public wire bits
+        8 ports
+      116 port bits
+      205 cells
+       12   CARRY4
+        1   DSP48E1
+       48   FDCE
+       48   INV
+       48   LUT2
+       48   LUT4
+
+=== mmu_pipeline ===
+
+        +----------Local Count, excluding submodules.
+        | 
+    25551 wires
+   255965 wire bits
+      656 public wires
+    96636 public wire bits
+       12 ports
+    39179 port bits
+    78168 cells
+        1   BUFG
+     4480   CARRY4
+    37131   IBUF
+      896   INV
+       67   LUT1
+     3226   LUT2
+    10067   LUT3
+     2608   LUT4
+     7346   LUT5
+    10053   LUT6
+      219   MUXF7
+       26   MUXF8
+     2048   OBUF
+      128 submodules
+      128   pe
+
+=== pe ===
+
+        +----------Local Count, excluding submodules.
+        | 
+       60 wires
+     1304 wire bits
+        9 public wires
+     1112 public wire bits
+        7 ports
+      564 port bits
+      156 cells
+       12   CARRY4
+       48   FDCE
+       48   INV
+       48   LUT3
+       17 submodules
+        1   $paramod$d9df2eb9bc2b67bc9e9af84448f1f2d0c0f76964\adder_tree
+       16   mac
+
+=== design hierarchy ===
+
+        +----------Count including submodules.
+        | 
+   686936 mmu_pipeline
+      156 pe
+     1320   $paramod$d9df2eb9bc2b67bc9e9af84448f1f2d0c0f76964\adder_tree
+      205   mac
+
+        +----------Count including submodules.
+        | 
+   352463 wires
+  1856861 wire bits
+    29328 public wires
+   924668 public wire bits
+    17548 ports
+   419083 port bits
+        - memories
+        - memory bits
+        - processes
+   686936 cells
+        1   BUFG
+    31744   CARRY4
+     2048   DSP48E1
+   104448   FDCE
+    37131   IBUF
+   105344   INV
+       67   LUT1
+   106522   LUT2
+    68691   LUT3
+   108848   LUT4
+    12210   LUT5
+    76997   LUT6
+    23387   MUXF7
+     7450   MUXF8
+     2048   OBUF
+      128 submodules
+      128   pe
+
+Warnings: 2 unique messages, 3 total
+End of script. Logfile hash: 89d166019a, time: 59.19s, user: 52.74s, system: 0.72s, MEM: 1296.14 MB peak
+Yosys 0.67+post (git sha1 b8e7da6f40ae8f552c116bf6c359b07c6533e159, Release, AppleClang clang++ 21.0.0.21000099)
+Time spent: 56% 1x iopadmap (35 sec), 14% 1x abc (9 sec), ...

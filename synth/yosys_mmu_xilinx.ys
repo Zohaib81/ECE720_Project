@@ -1,0 +1,15 @@
+# =====================================================================
+# File:   synth/yosys_mmu_xilinx.ys     Owner: j782yang
+# Purpose: FPGA utilization of the MMU compute core — LUT / FF / DSP48E1
+#          counts on the paper's target family (Zynq-7000 = Xilinx 7-series),
+#          for the Table 5/6 comparison.
+# Usage:   ./synth/run_synth.sh   (do NOT run this .ys directly)
+# Note:    yosys's synth_xilinx is an estimate, not Vivado. Vivado absorbs the
+#          INV cells into LUTs and does not emit I/O buffers for an
+#          out-of-context run, so its LUT number will be lower than the one
+#          reported here. yosys does no timing analysis, so Fmax still needs
+#          a Vivado `report_timing` run (see synth/README.md).
+# =====================================================================
+read_verilog synth/build/mmu_flat.v
+synth_xilinx -family xc7 -top mmu_pipeline
+stat
