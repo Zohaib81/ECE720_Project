@@ -1,0 +1,77 @@
+// =====================================================================
+// File:   reports/final_report/figures/npe_as_built.dot     Owner: j782yang
+// Purpose: MMU/memory-fabric block diagram, as built (Week 10 report figure).
+// Usage:   dot -Tpdf npe_as_built.dot -o npe_as_built.pdf
+// =====================================================================
+digraph npe_as_built {
+    rankdir=TB;
+    ordering=out;
+    fontname="Helvetica";
+    fontsize=13;
+    labelloc="t";
+    label="NPE — as built (MMU / memory fabric, j782yang's modules bold)";
+    node [fontname="Helvetica", fontsize=10, shape=box, style="rounded,filled",
+          fillcolor="#f5f5f5", color="#666666"];
+    edge [fontname="Helvetica", fontsize=9, color="#444444"];
+
+    // ---------------- instruction control ----------------
+    subgraph cluster_icu {
+        label="instruction control";
+        style="dashed"; color="#999999"; fontsize=10;
+        icu [label=<<b>ICU</b> (icu.sv)<br/>fetch + decode 8-word instr.<br/>in-order dispatch, halt on OP_HALT>,
+             fillcolor="#dbe9f6"];
+    }
+
+    // dispatch buses (flattened valid/ready/done — not structs)
+    icu -> mru [label="LOAD\n(valid/ready/done,\nflattened src/dst/count)", style=dashed, color="#2b6cb0"];
+    icu -> mmu_top [label="MATMUL\n(flattened s0/s1/dst/M/N/K/flags)", style=dashed, color="#2b6cb0"];
+    icu -> nvu_top [label="NVU op\n(flattened dst/s0/s1/mem-sel/M/N)", style=dashed, color="#2b6cb0"];
+    icu -> mwu [label="STORE\n(flattened src/dst/count)", style=dashed, color="#2b6cb0"];
+
+    // ---------------- datapath ----------------
+    ext_mem [label=<external memory model<br/>(ext_mem_model.sv)>, fillcolor="#eeeeee"];
+
+    mru [label=<<b>MRU</b> (mru.sv)<br/>stage ext-mem tiles into MIB>, fillcolor="#dbe9f6"];
+
+    subgraph cluster_mib {
+        label="MIB (mib.sv) — 3 read views"; style="dashed"; color="#999999"; fontsize=10;
+        mib [label=<<b>MIB</b><br/>row port | bias port | grid port<br/>(grid strides swap for TRANSPOSE_B —<br/>no data movement)>, fillcolor="#dbe9f6"];
+    }
+
+    mmu_top [label=<<b>MMU control FSM</b> (mmu_top.sv)<br/>row / col-block / K-chunk addressing<br/>bias / transpose / scale / acc flags>, fillcolor="#dbe9f6"];
+    mmu_pipe [label=<<b>mmu_pipeline.sv</b><br/>128 PE x 16 MAC = 2048 mults<br/>select -&gt; inner product -&gt; adder tree<br/>-&gt; accumulate -&gt; quantize (sat16)>, fillcolor="#dbe9f6"];
+    mmem [label=<<b>MMEM</b> (mmem.sv)<br/>16-bit matmul-result scratchpad>, fillcolor="#dbe9f6"];
+
+    nvu_top [label=<NVU top (nvu_top.sv)<br/>MPC + VRF + SRF + VCU x3 + SCU + LSU<br/><i>zsaghir / sean.hua</i>>, fillcolor="#f0e6f6"];
+
+    subgraph cluster_nmem_side {
+        label="NMEM side"; style="dashed"; color="#999999"; fontsize=10;
+        permute [label=<<b>data_permute</b><br/>(v1 identity; strided/indexed hook)>, fillcolor="#dbe9f6"];
+        arbiter [label=<<b>arbiter</b><br/>NVU vs MWU port arbitration>, fillcolor="#dbe9f6"];
+        nmem [label=<<b>NMEM</b> (nmem.sv)<br/>banked, low-order interleaved>, fillcolor="#dbe9f6"];
+    }
+
+    mwu [label=<<b>MWU</b> (mwu.sv)<br/>drain NMEM -&gt; ext mem<br/>BUS_ELEMS / cycle>, fillcolor="#dbe9f6"];
+
+    // datapath edges
+    ext_mem -> mru [label="tiles"];
+    mru -> mib [label="MIB writes"];
+    mib -> mmu_pipe [label="operands\n(3 read views)"];
+    mmu_top -> mmu_pipe [label="ctrl", style=dashed, color="#2b6cb0"];
+    mmu_pipe -> mmem [label="16-bit results"];
+    mmem -> nvu_top [label="read"];
+    nvu_top -> mib [label="write back (feeds next matmul)", color="#8856a7", constraint=false];
+    nvu_top -> permute [label="write", color="#8856a7"];
+    permute -> arbiter -> nmem;
+    nmem -> mwu [label="bus read port"];
+    mwu -> ext_mem [label="final results", constraint=false];
+
+    // ---------------- debug ports (tb_npe.sv, sean.hua) ----------------
+    subgraph cluster_debug {
+        label="debug read ports (testing/integration/tb_npe.sv)"; style="dotted"; color="#aaaaaa"; fontsize=9;
+        dbg [label="ext-mem / MMEM / NMEM\ndebug read ports", shape=note, fillcolor="#fff6dd"];
+    }
+    ext_mem -> dbg [style=dotted, arrowhead=none, color="#aaaaaa", constraint=false];
+    mmem -> dbg [style=dotted, arrowhead=none, color="#aaaaaa", constraint=false];
+    nmem -> dbg [style=dotted, arrowhead=none, color="#aaaaaa", constraint=false];
+}
