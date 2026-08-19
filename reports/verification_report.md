@@ -120,7 +120,7 @@ The compiled seq-16 encoder program runs on `npe_top` (ICU + MMU + NVU + memory 
 |---|---|---|
 | Instructions retired | 233 | — |
 | Cycles to HALT | **1,463,261** | **2,048,445** |
-| Output tensors | `X1`, `X3` (16 × 768) **bit-exact** | measured for cycles only |
+| Output tensors vs `golden.npz` | **bit-exact** | **bit-exact** |
 | Model prediction | 1,357,440 | 1,832,064 |
 | **Measured / predicted** | **1.078** | **1.118** |
 
@@ -192,7 +192,7 @@ Stated explicitly rather than left implicit.
    - **VPERMUTE `op` and `amt` alias** — both are taken from the same immediate (`op = imm[1:0]`, `amt = imm[2:0]`), so with LANES=8, ROTL is reachable only at amt ∈ {0,4} and ROTR at {1,5}. Six of eight rotate distances are unreachable.
    - *Dead logic, not a defect:* saturating add/sub are implemented in `vcu.sv` as wide registered sums saturated on output, so `vcu_alu`'s add/sub results are discarded and its `OP_ADDS` (3'd6) is unreachable.
 
-6. **Bit-exactness verified at seq-16 only; cycles measured at seq-16 and seq-32.** The project plan's contingency (§6, Risks) names *"a single encoder at sequence length 64/128"* as the primary deliverable if bring-up ran late. Cycle counts now exist at seq-16 and seq-32, but the **bit-exact tensor comparison against `golden.npz` has only been run at seq-16** — the seq-32 run contributes a cycle count, not an accuracy result. Sequence lengths of 64 and above are unverified in either sense. The compiler generates them (`encoder_program.py --seq N`); run cost scales with the sequence, so this is a matter of time rather than capability.
+6. **Verified at sequence lengths 16 and 32 only.** Both runs are full end-to-end passes: bit-exact against `golden.npz` *and* a recorded cycle count. The project plan's contingency (§6, Risks) names *"a single encoder at sequence length 64/128"* as the primary deliverable if bring-up ran late, so seq-32 is still short of that target. Sequence lengths of 64 and above are unverified. The compiler generates them (`encoder_program.py --seq N`) and run cost scales with the sequence, so this is a matter of time rather than capability.
 
 7. **Model error grows with sequence length, and is not reconciled.** Measured/predicted is 1.078 at seq-16 and 1.118 at seq-32 — the model under-predicts, and increasingly so. Since every paper-scale figure derives from this model at seq 64–512, the reported reproduction accuracy at those lengths rests on an extrapolation the two available data points do not support. Identifying which term the model under-counts is outstanding.
 
@@ -213,8 +213,8 @@ At the time of measurement:
 - The **NVU** reproduces `nvu_model.py` exactly for COPY, GELU, VADD, SOFTMAX, LAYERNORM and LAYERNORM+residual.
 - The **PWL unit** reproduces `pwl_fixed.eval_fixed()` exactly across all three tables and all segments, including clamps.
 
-- The **full encoder** reproduces `golden.npz` exactly on both output regions for seq-16, in 1,463,261 cycles.
+- The **full encoder** reproduces `golden.npz` exactly on both output regions at sequence lengths 16 and 32 — 1,463,261 and 2,048,445 cycles respectively.
 
 Together these chain: the tables are correct against mathematics, the golden is correct against the tables, the RTL is bit-exact against the golden at block level, and the assembled accelerator is bit-exact against the golden end-to-end. The accuracy claim is therefore anchored to mathematics rather than being merely self-consistent.
 
-**Scope of the claim.** Bit-exactness is verified at **sequence length 16**, on a **single encoder layer**, at `NUM_PE_SIM = 16` rather than the paper's 128. Sequence lengths of 64 and above, the full 12-layer stack, and paper-scale sizing are unverified. Cycle counts exist at seq-16 and seq-32; the measured/predicted ratio is **1.078** and **1.118** respectively, so the analytical model under-predicts and the error grows with sequence length. No result here is verified against a physical device.
+**Scope of the claim.** Bit-exactness is verified at **sequence lengths 16 and 32**, on a **single encoder layer**, at `NUM_PE_SIM = 16` rather than the paper's 128. Sequence lengths of 64 and above, the full 12-layer stack, and paper-scale sizing are unverified. The measured/predicted cycle ratio is **1.078** at seq-16 and **1.118** at seq-32, so the analytical model under-predicts and the error grows with sequence length. No result here is verified against a physical device.
