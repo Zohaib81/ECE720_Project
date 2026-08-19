@@ -7,18 +7,6 @@
 // Tested by:   testing/unit/test_vcu_reduce.py (cocotb + verilator) - guneet
 // Tools:       verilator, cocotb, gtkwave
 // =====================================================================
-//
-// This block reduces a vector into one scalar value
-// Initial assumptions:
-// - 8 lanes
-// - 16-bit signed input elements
-// - output width is widened to reduce SUM overflow risk
-// - 1-cycle registered output
-// - synchronous active-low reset
-//
-// To-do:
-// - Replace local opcodes/params with npe_pkg.sv once finalized
-// - Confirm output width and signedness with interface/testbench
 
 module vcu_reduce 
     import npe_pkg::*;
