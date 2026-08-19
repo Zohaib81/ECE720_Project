@@ -4,10 +4,10 @@
 
 Everything under `testing/` is RTL verification infrastructure: cocotb testbenches driven by Verilator, checked **bit-exact** against the software golden models in `sw/sim/`.
 
-> **DRAFT — verify against a cold clone.** Written from a working environment, so it
-> records what is *known* to be needed, not necessarily everything. Anything marked
-> **[VERIFY]** has not yet been confirmed from a fresh checkout. Please correct rather
-> than assume.
+> Everything below was measured on the environment described in §2. Where a claim
+> has **not** been tested, it says so explicitly rather than being left implied.
+> A reproducibility run from a clean checkout on a second machine was not
+> performed — see §9.
 
 ---
 
@@ -45,31 +45,43 @@ a hang rather than slow going.
 
 ## 2. Prerequisites
 
-| Requirement | Version validated | Notes |
+Developed and tested on **WSL2 Ubuntu under Windows 11**. That is the only supported environment.
+
+| Requirement | Version used | Why it is needed |
 |---|---|---|
-| OS | WSL2 Ubuntu (on Windows 11) | Native Linux should work; not yet confirmed **[VERIFY]** |
-| Python | 3.14 | |
-| Verilator | 5.032 (2025-01-01) | `sudo apt-get install verilator` |
+| WSL2 Ubuntu | — | the tested environment |
+| Python | 3.14 | testbench language; needs `python3-venv` and `python3-pip` |
+| **C++ toolchain** | `build-essential` (g++) | **Verilator emits C++ and compiles it** — without this, nothing builds |
+| GNU Make | any recent | every tier is driven by a Makefile |
+| Verilator | 5.032 (2025-01-01) | the simulator; e2e needs `--timing`, so 5.x with coroutine support |
 | cocotb | **1.9.2 — pinned** | 2.x is **not** compatible with Python 3.14 |
-| numpy | any recent | |
+| numpy | any recent | golden-model arrays and comparison |
 | pytest | any recent | software tier only |
+| gtkwave | any recent | *optional* — only to open `dump.vcd` waveforms |
 
 ```bash
-sudo apt-get install verilator
+sudo apt-get install build-essential make verilator python3-venv python3-pip
 python3 -m venv ~/cocotb-env
 source ~/cocotb-env/bin/activate
 pip install "cocotb==1.9.2" numpy pytest
 ```
 
-The virtual environment must be **active** for every tier except `sw`, which only needs Python + numpy + pytest.
+`build-essential` is easy to overlook: Verilator does not simulate directly, it
+translates SystemVerilog into C++ and then invokes the compiler, so a missing
+`g++` fails partway through a build rather than at startup.
 
-**[VERIFY]** minimum versions for numpy/pytest, and whether Verilator older than 5.032 works.
+The virtual environment must be **active** for every tier except `sw`, which
+needs only Python, numpy and pytest — no simulator and no C++ toolchain.
 
-### Repository path must not contain a space
+Minimum versions for numpy, pytest and Make were not determined; any recent
+release is expected to work. Verilator releases older than 5.032 have not been
+tried.
 
-Verilator fails on paths containing spaces. The unit Makefile works around this by placing build output in `$HOME/cocotb_sim_build/`, and the integration Makefile uses relative paths. Cloning into a space-free path avoids the issue entirely.
+### Repository paths containing a space
 
-**[VERIFY]** whether a clone under a path *with* a space now passes end to end.
+Make splits unquoted paths on whitespace, so an absolute path such as `.../ECE720 Project/team-15` reaches Verilator as two broken tokens. **All four Makefiles therefore use relative paths**, and build output goes to `$HOME/cocotb_sim_build/` — outside the repository, so the C++ build never sees a spaced path either.
+
+This is not theoretical: the reference environment *is* a clone under `ECE720 Project`, and all four tiers pass there. The e2e Makefile originally used `$(abspath ../..)` and failed for exactly this reason; it was changed to match the other tiers. If you add a Makefile, use relative paths.
 
 ---
 
@@ -88,7 +100,7 @@ Produces `sw/compiler/build/`: `program.hex`, `ext_mem.hex`, `nvu_prog.hex`, `go
 
 The PWL tables (`sw/sim/tables/*.hex`) are committed and consumed directly.
 
-**[VERIFY]** whether the committed `sw/compiler/build/` artifacts are byte-identical to freshly generated ones — and if not, which is authoritative.
+These artifacts are **committed**, so the tests run from a clean checkout without a build step. Regenerating them is safe: builds are deterministic, and `sw/sim/tests/test_compiler.py::test_build_is_deterministic` enforces that two builds are byte-identical. Regenerate at a different sequence length (`--seq 32`) and the artifacts change accordingly — the e2e test reads whatever is in `sw/compiler/build/`, so switching lengths means regenerating, not passing a flag to the test.
 
 ---
 
@@ -138,11 +150,24 @@ cd testing/integration && make TEST=nvu
 
 - `mmu` — matmul through the real MIB → MMU → MMEM fabric, all four flag paths
 - `nvu` — all six NVU functions through real microprograms
-- `chain` — **[VERIFY]** exists as a target; current status unconfirmed
+
+A `chain` target (one `MATMUL → SOFTMAX` through `npe_top`) was declared but its test was never written, so it could never run; it has been removed rather than left as dead configuration. There is consequently no top-level rung between per-unit integration and the full 1.46-million-cycle encoder run.
 
 ### `e2e` — full encoder
 
-Not wired. `run_e2e.sh` exits non-zero rather than report coverage that does not exist. Bring-up is owned by sean.hua, `run_e2e.sh` by zsaghir, and the accuracy sign-off against `golden.npz` by verification.
+```bash
+bash testing/scripts/run_e2e.sh
+cd testing/e2e && make
+```
+
+Runs the compiled encoder on `npe_top` until `HALT`, then compares both output
+tensors against `golden.npz` element by element. `run_e2e.sh` checks the five
+required artifacts by name before building, so a missing one gives a useful
+message instead of a `$readmemh` failure during elaboration.
+
+Measured at seq-16: 233 instructions, 1,463,261 cycles, `X1` and `X3` both
+16 × 768 and bit-exact. The harness (`tb_npe_top.sv`, `test_encoder.py`) is
+sean.hua's; the runner wiring and the accuracy sign-off are verification's.
 
 ---
 
@@ -168,16 +193,39 @@ See [`reports/verification_report.md`](../reports/verification_report.md) for ti
 
 ---
 
-## 8. Cold-clone checklist
+## 8. Continuous integration
 
-Confirm from a fresh clone, in a **new shell with no virtualenv active**:
+`.gitlab-ci.yml` defines lint, unit and integration stages. **It has never run
+successfully**: the project has no dedicated GitLab runner, so pipelines have no
+machine to execute on, and the configuration specifies no container image or
+dependency installation — a generic runner would lack Verilator and cocotb in any
+case.
 
-- [ ] Clone, follow §2 exactly, `run_all.sh` reaches the expected summary
-- [ ] Every dependency in §2 is complete — no `ModuleNotFoundError`
-- [ ] `rm -rf ~/cocotb_sim_build` first, so nothing reuses an existing build
-- [ ] `sw` tier passes with only Python + numpy + pytest, no Verilator
-- [ ] `sw/compiler/build/` regenerates and matches what is committed
-- [ ] Clone into a path containing a space — record what breaks
-- [ ] Record wall-clock runtime per tier
-- [ ] No untracked files left behind after a full run (the `pwl` target copies
-      `.hex` tables into `testing/unit/` — confirm these are gitignored)
+CI was set up early on the expectation that runner hardware would be available.
+It was not, so the regression is run locally instead: `run_all.sh` is the
+substitute, and it is what every result in `reports/verification_report.md` was
+measured with.
+
+Two known defects in the configuration, left documented rather than fixed since
+the pipeline cannot run either way: the stage named `integration` invokes
+`run_e2e.sh` rather than `run_integration.sh`, and it carries a stale
+`allow_failure: true`. The `sw` tier is not represented at all.
+
+---
+
+## 9. What has not been verified about this document
+
+Everything above was measured on one machine, in the environment of §2. The
+following were **not** done and should not be assumed:
+
+- **A clean-clone run on a second machine.** The dependency list in §2 reflects
+  what this environment has, not necessarily the minimum set. A missing
+  transitive dependency would not have been noticed.
+- **Any environment other than WSL2 Ubuntu**, which is the only one supported.
+- **Verilator or cocotb versions other than those pinned in §2.** cocotb 1.9.2 is
+  a hard pin: 2.x is incompatible with Python 3.14.
+
+Confirmed by evidence rather than assumption: builds are deterministic
+(`test_build_is_deterministic`), a repository path containing a space works
+(this one does), and the artefacts in `sw/compiler/build/` are committed so no
+build step is required before testing.

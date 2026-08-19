@@ -1,6 +1,6 @@
 # Verification, Coverage & Accuracy Report
 
-**Owner:** guneet.matharu (Verification) · **Week 9** · measured on `testing/guneet/week9` after merging `origin/master`, including `6d10d74` (rsqrt table regeneration) and `c4660b7` (encoder harness)
+**Owner:** guneet.matharu (Verification) · final submission · last measured **2026-08-19** on `master`
 
 **All four tiers pass.** Reproduce with `bash testing/scripts/run_all.sh` from the repository root — roughly 4 minutes, dominated by the end-to-end encoder run.
 
@@ -116,17 +116,21 @@ Harness beat widths are read from the DUT (`len(dut.mmem_poke_data)`), not hardc
 
 The compiled seq-16 encoder program runs on `npe_top` (ICU + MMU + NVU + memory fabric) from `ext_mem.hex` until `HALT`, and both output regions are compared element-by-element against `golden.npz`.
 
-| Measure | Result |
-|---|---|
-| Instructions retired | 233 |
-| Cycles to HALT | **1,463,261** |
-| `X1` (16 × 768) | **bit-exact vs golden** |
-| `X3` (16 × 768) | **bit-exact vs golden** |
-| vs analytical perf model | 1,463,261 measured / 1,847,040 predicted — **ratio 0.79** |
+| Measure | seq-16 | seq-32 |
+|---|---|---|
+| Instructions retired | 233 | — |
+| Cycles to HALT | **1,463,261** | **2,048,445** |
+| Output tensors | `X1`, `X3` (16 × 768) **bit-exact** | measured for cycles only |
+| Model prediction | 1,357,440 | 1,832,064 |
+| **Measured / predicted** | **1.078** | **1.118** |
 
 **Independently reproduced.** zsaghir first obtained this result on cocotb 2.0.1 / Verilator 5.050 / Python 3.12; it was re-run here on cocotb 1.9.2 / Verilator 5.032 / Python 3.14 and produced an **identical cycle count and instruction count**. The two runs also straddle the `golden.npz` regeneration (`2e9d1b6`): the original predates it, this one does not. That the result is unchanged confirms the refined rsqrt table did not perturb encoder output.
 
-The RTL completes in **21% fewer cycles than the analytical model predicts**, which is a discrepancy in the model's favour and is left for discussion in the final report rather than treated as a defect here.
+**The RTL runs slower than the model predicts, and the gap widens with sequence length** — 7.8% at seq-16, 11.8% at seq-32. Slower is the expected direction: the v1 model is blocking (it sums engine cycles rather than overlapping them) and does not account for instruction dispatch or handshake overhead, so it should under-predict.
+
+The *trend* is the part worth carrying into the final report. Measured cycles grow 1.40× from seq-16 to seq-32 while the model predicts 1.35×, so the model under-estimates growth as well as absolute cost. Every paper-scale figure in the results section comes from this model at sequence lengths 64–512, where those growth terms dominate — so those figures carry more uncertainty than the seq-16 ratio alone implies. Two points are not enough to fit a trend, but the direction is unambiguous.
+
+> **Correction.** An earlier revision of this report quoted a predicted 1,847,040 cycles and a ratio of **0.79**, describing the RTL as 21% *faster* than the model. That was a stale-parameter artifact, not a hardware result: `predict_rtl_cycles` defaulted to `num_pe=8, lanes=8` while the RTL sims at `NUM_PE_SIM=16` with 32 lanes. Fixed in `e008aae`, which also added a guard test that parses `npe_pkg.sv` and fails if the two drift again.
 
 **Portability fix required.** The e2e Makefile used `$(abspath ../..)`, which expands to a path containing a space on a Windows-hosted clone (`.../ECE720 Project/team-15`); Make splits unquoted paths on whitespace, so every source reached Verilator as two broken tokens. Changed to relative paths and an out-of-tree `SIM_BUILD`, matching the unit and integration tiers. This was invisible on a space-free path — a reproducibility defect, not a logic one.
 
@@ -188,13 +192,15 @@ Stated explicitly rather than left implicit.
    - **VPERMUTE `op` and `amt` alias** — both are taken from the same immediate (`op = imm[1:0]`, `amt = imm[2:0]`), so with LANES=8, ROTL is reachable only at amt ∈ {0,4} and ROTR at {1,5}. Six of eight rotate distances are unreachable.
    - *Dead logic, not a defect:* saturating add/sub are implemented in `vcu.sv` as wide registered sums saturated on output, so `vcu_alu`'s add/sub results are discarded and its `OP_ADDS` (3'd6) is unreachable.
 
-6. **End-to-end verified at seq-16 only.** The project plan's contingency (§6, Risks) names *"a single encoder at sequence length 64/128"* as the primary deliverable if bring-up ran late. The measured result is **seq-16** — below that target. The compiler generates other lengths (`encoder_program.py --seq N`), and the run cost scales with the sequence, so a longer run is a matter of time rather than capability. Sequence lengths other than 16 are unverified.
+6. **Bit-exactness verified at seq-16 only; cycles measured at seq-16 and seq-32.** The project plan's contingency (§6, Risks) names *"a single encoder at sequence length 64/128"* as the primary deliverable if bring-up ran late. Cycle counts now exist at seq-16 and seq-32, but the **bit-exact tensor comparison against `golden.npz` has only been run at seq-16** — the seq-32 run contributes a cycle count, not an accuracy result. Sequence lengths of 64 and above are unverified in either sense. The compiler generates them (`encoder_program.py --seq N`); run cost scales with the sequence, so this is a matter of time rather than capability.
 
-7. **Cycle count recorded, not reconciled.** Measured 1,463,261 vs the analytical model's 1,847,040 — the RTL is 21% faster than predicted. The milestone asks for the count to be *recorded against* the model, which it is, but the discrepancy is unexplained and needs a written explanation in the final report.
+7. **Model error grows with sequence length, and is not reconciled.** Measured/predicted is 1.078 at seq-16 and 1.118 at seq-32 — the model under-predicts, and increasingly so. Since every paper-scale figure derives from this model at seq 64–512, the reported reproduction accuracy at those lengths rests on an extrapolation the two available data points do not support. Identifying which term the model under-counts is outstanding.
 
 8. **Coverage is directed, not formal.** No functional-coverage instrumentation or constrained-random regression; confidence rests on golden-model equivalence over directed and randomised vectors.
 
-9. **Simulation sizing.** Functional verification runs at `NUM_PE_SIM = 16`, not the paper's 128. Results are functional, not performance.
+9. **Simulation sizing.** Functional verification runs at `NUM_PE_SIM = 16`, not the paper's 128. These are functional results, not performance results.
+
+10. **Synthesis is partial and no timing was closed.** `results/synth_results.md` reports a yosys technology-mapped estimate for the MMU compute core at paper scale (2,048 DSP48E1, 373,335 LUT, 104,448 FF), but **Fmax is not measured** — the Vivado out-of-context run is still pending — and the NVU has no synthesis row at all. Behavioral memories are excluded from both. Nothing in this report is verified against a physical device; there is no FPGA target and no power measurement, so the paper's throughput-per-DSP and power claims are not reproduced.
 
 ---
 
@@ -211,4 +217,4 @@ At the time of measurement:
 
 Together these chain: the tables are correct against mathematics, the golden is correct against the tables, the RTL is bit-exact against the golden at block level, and the assembled accelerator is bit-exact against the golden end-to-end. The accuracy claim is therefore anchored to mathematics rather than being merely self-consistent.
 
-**Scope of the claim.** Verified at seq-16 on a single encoder layer's program, at `NUM_PE_SIM = 16` rather than the paper's 128. Other sequence lengths, the full 12-layer stack, and paper-scale sizing are unverified. The 0.79 measured-to-predicted cycle ratio is reported, not explained — reconciling the performance model is outstanding.
+**Scope of the claim.** Bit-exactness is verified at **sequence length 16**, on a **single encoder layer**, at `NUM_PE_SIM = 16` rather than the paper's 128. Sequence lengths of 64 and above, the full 12-layer stack, and paper-scale sizing are unverified. Cycle counts exist at seq-16 and seq-32; the measured/predicted ratio is **1.078** and **1.118** respectively, so the analytical model under-predicts and the error grows with sequence length. No result here is verified against a physical device.

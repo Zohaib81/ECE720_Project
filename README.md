@@ -1,165 +1,191 @@
-# Course Project Description
-### ECE 493 / ECE 720 — Machine Learning Hardware Systems
+# NPE — an FPGA overlay processor for NLP, reproduced in RTL
+
+**Team 15** · ECE 720, Machine Learning Hardware Systems
+
+Akshit Khatgarh · Nola (Jiayue) Yang · Sean Hua · Guneet Matharu · Zohaib Saghir
+
+A SystemVerilog implementation of the accelerator described in:
+
+> H. Khan, A. Khan, Z. Khan, L. B. Huang, K. Wang, and L. He,
+> *"NPE: An FPGA-based Overlay Processor for Natural Language Processing,"*
+> FPGA '21. [arXiv:2104.06535](https://arxiv.org/abs/2104.06535)
+
+**The claim we set out to reproduce:** that a single programmable overlay can
+execute a BERT encoder — matrix multiplication in a dedicated unit, and *all*
+the nonlinear functions sharing one microprogrammed vector unit and one
+piecewise-linear approximation datapath — rather than needing bespoke hardware
+per nonlinearity.
+
+Final report: [`reports/final_report.pdf`](reports/final_report.pdf)
 
 ---
 
-## Overview
+## Results at a glance
 
-The course project is a substantial team effort centered on a published machine learning accelerator paper. Teams will select a paper, study it in depth, implement the accelerator presented in it, and replicate its key results. The project is designed to give you hands-on experience with the full accelerator design stack, from architecture modeling to RTL implementation and verification to workload bringup on the implemented accelerator.
-
-This is deliberately an ambitious project -- the bar is set high! You are expected to leverage all available productivity tools to implement something meaningful beyond conventional small-scale course projects and have interesting experience to talk about in your future interviews. Strong project outcomes that propose novel ideas/implementations beyond existing literature can also be suitable for publication.
-
----
-
-## Team Formation
-
-Form a team of **5 students**. You are free to organize the work however your team sees fit. As a suggested (non-mandatory) division of responsibilities, teams may consider the following roles:
-
-| Role | Suggested Responsibility |
+| | Result |
 |---|---|
-| Architect | Functional and performance SW simulator for the accelerator |
-| HW Engineers | SystemVerilog RTL implementation |
-| Verification Engineer | Unit and integration testing |
-| Workload Bring-up | End-to-end workload execution in RTL simulation |
+| Full BERT encoder layer, seq-16, on `npe_top` | **bit-exact** vs the software golden — 233 instructions, **1,463,261 cycles** |
+| Regression, all four tiers | **PASS** — 73 software checks, 14/14 unit, integration, end-to-end |
+| Measured vs analytical model | **1.078** at seq-16, **1.118** at seq-32 |
+| Paper Figure 5 reproduction | mean deviation **−0.65 pp**, worst −1.92 pp |
+| Paper Table 7 anchors (inferences/s, seq-64) | 73.86 vs paper 73.69 (16-bit); 135.52 vs 135.14 (8-bit) |
+| MMU compute core, yosys at paper scale | 2,048 DSP48E1 · 373,335 LUT · 104,448 FF |
 
-These are suggestions only. Your team may divide work differently as long as all project components are completed and all team members participate equally in the project implementation.
-
----
-
-## Paper Selection
-
-Select a machine learning accelerator paper published in the last 5–6 years from one of the top-tier conferences/journals in this area. Some examples of these venues are:
-
-- International Symposium on Field-Programmable Gate Arrays (FPGA)
-- International Symposium on Field-Programmable Custom Computing Machines (FCCM)
-- International Conference on Field-Programmable Logic and Applications (FPL)
-- International Conference on Field-Programmable Technology (FPT)
-- International Symposium on Computer Architecture (ISCA)
-- International Symposium on Microarchitecture (MICRO) 
-- International Symposium on High-Performance Computer Architecture (HPCA)
-- International Conference on Architectural Support for Programming Languages and Operating Systems (ASPLOS)
-- International Design Automation Conference (DAC)
-- Design, Automation and Test in Europe Conference (DATE)
-- International Conference on Computer-Aided Design (ICCAD)
-- Asia and South Pacific Design Automation Conference (ASP-DAC)
-- International Conference on Machine Learning and Systems (MLSys)
-- Transactions on Computers (TC)
-- Transactions on Reconfigurable Technology and Systems (TRETS)
-
-The paper you select should satisfy the following conditions:
-
-- Presents an **entire accelerator architecture** for machine learning inference (not a module or a component of an accelerator)
-- Showcases performance results for one or more **end-to-end machine learning workload(s)** that you will aim to replicate
-
-Your paper selection must be approved by the course instructor before work begins. Projects must be unique (i.e., one paper cannot be selected by two teams) and will be approved on a first-come first-serve basis.
-
-Submit the "Team Registration and Paper Selection" online form ([link](https://forms.office.com/pages/responsepage.aspx?id=h1o6cprzIkqSRz_CQMATlmltzCfSgtZOqYV6WTUzW_RUMzgzS0IyWVZFUlRQWVBGVVJFNTRHOFBaRy4u&route=shorturl)) by the registration deadline below. A list of all teams and their approved projects will be maintained [here](https://uofwaterloo-my.sharepoint.com/:x:/g/personal/a2boutro_uwaterloo_ca/IQBY2Jx3KIR8Q4FPdYeVVHwmAXiWCiFK7_QVdNIc3Lw6d5E?e=55dchV). Before submitting a form, make sure that the paper you selected is not already on the approved list.
+Everything above is **RTL simulation and analytical modelling only**. No design
+was placed on a device; there is no Fmax or power measurement. RTL results are
+at 16 processing elements, not the paper's 128 — all paper-scale figures come
+from the performance model. See [Scope](#scope) below.
 
 ---
 
-## Project Goals
+## Repository contents
 
-1. Implement the entire accelerator in **SystemVerilog RTL**.
-2. Develop a C++/SystemC/Python functional and performance simulator of the selected accelerator. This can serve as a comparison point and ground truth for RTL simulation. **This is mandatory for ECE 720 students but optional for ECE 493 students. Teams that mix ECE 493 and 720 students will have to deliver this component.** 
-3. Build RTL simulation testing infrastructure to verify the functionality of each component of the accelerator (**unit tests**) as well as groups of components and the entire architecture (**integration tests**). You can develop vanilla SystemVerilog testbenches or use frameworks such as cocotb or UVM. You can use the open-source [Verilator](https://github.com/verilator/verilator) simulator or any other RTL simulator you have access to (e.g., Vivado simulator, Questa, VCS).
-4. Obtain **area/resource and operating frequency estimates** by implementing the design targeting an FPGA device (through Vivado or Quartus or open-source [VTR](https://github.com/verilog-to-routing/vtr-verilog-to-routing) toolsuites) or as an ASIC (through the open-source [OpenROAD](https://github.com/The-OpenROAD-Project/OpenROAD) flow or other commercial tools you have access to). Deployment of the accelerator on actual FPGA hardware is not required.
-5. Bring up an entire workload to be simulated on the implemented accelerator to obtain **performance results**.
-6. Compare performance, area, and/or accuracy results to those reported in the paper. Your results are not expected to match the paper 100% (since you will have to make assumptions and fill in gaps in the paper description of the accelerator), but you should be able to reason about possible cause of discrepancies.
+| Path | Contents |
+|---|---|
+| [`rtl/`](rtl/) | The accelerator. `mmu/` matrix-multiply unit and PE array · `nvu/` nonlinear vector unit, microprogram controller, PWL unit, register files · `mem/` ICU, MRU/MWU, on-chip memories, arbiter · `common/` shared package and handshake interface · `top/` `npe_top.sv` · `docs/` interface and microprogram specifications |
+| [`sw/`](sw/) | `sim/` bit-accurate software model, PWL table generation, analytical performance model · `compiler/` ISA assembler, NVU micro-assembler, encoder program generator · `docs/` ISA specification |
+| [`testing/`](testing/) | Four-tier verification. `sw/` golden-vs-mathematics checks · `unit/` 14 per-module tests · `integration/` MMU and NVU · `e2e/` full encoder · `scripts/` tier runners |
+| [`results/`](results/) | Measured and modelled results, the figures used in the report, and the scripts that generate them |
+| [`synth/`](synth/) | Area estimation flow (yosys / Vivado out-of-context) |
+| [`reports/`](reports/) | Final report, progress reports, project plan, verification report |
 
----
-
-## Project Deliverables
-
-The project has 5 graded deliverables to be submitted during the term by the deadlines listed below.
-
-### Early-bird Project Selection and Team Registration (2%)
-
-### Project Plan & Weekly Milestones (3%)
-
-A detailed plan of the project is submitted through the project GitLab repo as a `reports/plan.md` Markdown file. This plan should contain:
-
-- Brief overview of project-specific components and different tasks (What will be done?)
-- Split of responsibilities and tasks between team members (Who will do it?)
-- List of weekly milestones and deliverables that the team is aiming to get done by Sunday of each week of the term (When will it be done?)
-
-### Two Project Progress Reports (10%)
-
-Detailed reports submitted through the project GitLab repo as `reports/progress_1.md` and `reports/progress_2.md` Markdown files. Each report should include:
-
-- Report on the progress of tasks **per team member**
-- List of the weekly milestones from the initial project plan (from project start to date) indicating which targets were met, delayed, or skipped with justifications
-- Any refinements to the initial plan for the next phase of the project
-
-### Poster Presentation (15%)
-
-The tentative plan is that we will hold a long poster session during the last week of classes in which each team will have a poster describing their project, implementation details, testing strategy, and preliminary results.
-This is a great chance for all teams to see what other teams have been cooking throughout the term and exchange knowledge by discussing projects. The course instructor will also be evaluating projects during this poster session through discussions with each team. More details about the logistics of this poster session will be announced later during the term.
-
-### Final Report & Polished Code Base (10%)
-
-An up to 8-page two-column IEEE format ([Overleaf template](https://www.overleaf.com/latex/templates/ieee-conference-template/grfzhhncsfqn)) final project report that has a similar skeleton to a research paper:
-
-- Introduction: why is this project interesting?
-- RTL Implementation Details: how the different accelerator components are implemented?
-- Testing Methodology: how was testing and verification performed?
-- Workloads & Software Simulator: what are the workloads showcased on the accelerator? and, if applicable, a description of the software simulator developed
-- Results:
-    
-    - Comparison between software simulator and RTL simulation results (if applicable)
-    - Comparison between obtained and published results
-    - Discussion and commentary on the results
-- Conclusion & Future Work
-- A link to the GitLab repo
-
-The final report should be pushed to the repo as a `reports/final_report.pdf` file.
-
-Your project collateral should be pushed to the repo under the `rtl/`, `testing\`, and `sw\` directories that should include your RTL implementations, any testbenches or testing infrastructure/scripts, and any software collateral you developed for the project (including the software simulator for ECE 720 teams), respectively.
-
-The project repo should be clean with a detailed `README.md` describing the contents of the repo and how to reproduce the reported results (development environment and automation scripts).
-
-> [!IMPORTANT] All team members must contribute to the project by committing and pushing their own code to the repo. You also must have proper commit messages that clearly describe the work done for a specific commit pushed to the repo. THIS WILL BE PART OF YOUR PROJECT EVALUATION.
+Start with [`testing/README.md`](testing/README.md) for the verification
+infrastructure and [`rtl/docs/`](rtl/docs/) for the interface contracts.
 
 ---
 
-## Deadlines
+## Development environment
 
-- **Team registration & project selection:** Tuesday, May 27 @ 11:59 pm (2% early-bird incentive if finalized by Sunday, May 24 @ 11:59 pm)
-- **Project plan & weekly milestones:** Sunday, May 31 @ 11:59 pm
-- **Project progress report 1:** Friday, June 19 @ 11:59 pm 
-- **Project progress report 2:** Friday, July 17 @ 11:59 pm
-- **Poster presentation:** TBD (last week of classes)
-- **Final paper:** Wednesday, August 19 @ 11:59 pm (Last day of exams)
+Developed and tested on **WSL2 Ubuntu under Windows 11**. That is the only
+supported environment.
+
+```bash
+sudo apt-get install build-essential make verilator python3-venv python3-pip
+python3 -m venv ~/cocotb-env
+source ~/cocotb-env/bin/activate
+pip install "cocotb==1.9.2" numpy pytest
+```
+
+| Tool | Version used | Note |
+|---|---|---|
+| Verilator | 5.032 | end-to-end needs `--timing`, so 5.x is required |
+| cocotb | **1.9.2 — pinned** | 2.x is not compatible with Python 3.14 |
+| Python | 3.14 | |
+| g++ | via `build-essential` | Verilator emits C++ and compiles it |
+
+`gtkwave` is optional, for viewing `dump.vcd` waveforms.
+
+Full detail, including known environment traps, is in
+[`testing/README.md`](testing/README.md).
 
 ---
 
-## FAQs
+## Reproducing the reported results
 
-#### Can we form groups of less or more than 5?
+Run everything from the repository root with the virtual environment active.
 
-The project workload is suitable for 5 students working on it for an entire term. If you decide to have a smaller team, you would be signing up for more work, but this is acceptable. If a team has more than 5 members, additional deliverables or a higher project complexity level will be expected. This will require approval from the course instructor.
+### The full regression — about 4 minutes
 
-#### I am a research graduate student and my research project is relevant to this course project, can I work on a research project that does not fit this project description for the course?
+```bash
+bash testing/scripts/run_all.sh
+```
 
-It is possible as long as there is a clear plan on what the project deliverables will be. This will be approved on a case-by-case basis depending on the scope and complexity of the proposed project.
+Runs all four tiers in order and prints a per-tier summary. Expected:
 
-#### Can we implement our project in HLS?
+```
+  sw           PASS
+  unit         PASS
+  integration  PASS
+  e2e          PASS
+ALL TIERS PASSED
+```
 
-No. The accelerator implementation must be in SystemVerilog RTL.
+This is the source of every correctness result in the report. Individual tiers:
+`run_sw.sh`, `run_unit.sh`, `run_integration.sh`, `run_e2e.sh`.
 
-#### What is a software functional and performance simulator?
+### Regenerating the compiled artifacts
 
-A functional and performance simulator is a software code that you write to emulate the architecture of the accelerator (typically done before RTL implementation to rapidly evaluate ideas and explore architecture choices). This can be written in C++, SystemC, Python, or any other programming language. A **functional** simulation means that the operations done by the accelerator are actually computed in software and generate correct results. A **performance** simulator means that it estimates how many cycles a sequence of operations would take when running on the accelerator. This is typically a lot faster than RTL simulation, easier to tweak for exploring different ideas, but less accurate because it is not necessarily written to model cycle-level behavior.
+The integration and end-to-end tiers read a compiled program and memory image.
+These are **committed**, so the regression runs from a clean checkout without a
+build step. To regenerate, or to build a different sequence length:
 
-[SystemC](https://systemc.org) is a C++ library that makes modeling hardware in software a lot easier (introducing the notion of clock cycle and semantics of concurrent execution). [This](https://www.youtube.com/watch?v=NCFxBGLB5xs&list=PLcvQHr8v8MQLj9tCYyOw44X1PLisEsX-J) video tutorial series is a beginner-level introduction to SystemC, in case you are curious to learn more about it and use it for this component of the course project. However, feel free not to use it, if you prefer not to. 
+```bash
+cd sw
+python3 compiler/microasm.py
+python3 compiler/encoder_program.py --seq 16
+```
 
-#### If we choose an accelerator that interacts with external interfaces (e.g., DDR, HBM, Ethernet, PCIe), how can we implement this?
+Builds are deterministic — two builds are byte-identical, enforced by
+`sw/sim/tests/test_compiler.py::test_build_is_deterministic`.
 
-You can model external interfaces within the testbench. For example, the testbench can act as a memory model that receives read/write requests from the accelerator, handles bookkeeping, and returns responses. You can make reasonable assumptions about the latency (how many cycles before a response is returned) and bandwidth (bus width at a given frequency) of these interfaces. You can also inject randomness to simulate non-deterministic access latencies, as found in real DDR/HBM memory systems.
+### Paper reproductions and result tables
 
-#### How do we access the tools we need (e.g., Vivado, Quartus) for the project?
+```bash
+python3 results/collect_results.py          # Figures 5 and 6, Table 7, measured vs model
+python3 results/make_fig5_comparison.py     # the Figure 5 comparison chart
+```
 
-You are expected to set up any tools you need on your laptop/PC. Undergraduate labs at UWaterloo-ECE have some of these tools installed and you can use them at your convenience when there are no classes running in the rooms. There are also open-source alternatives linked above that could be easier to set up and use on your own laptop/PC without the need for any licenses. 
+Outputs land in [`results/`](results/) as CSV, Markdown and SVG.
 
-#### Can we select a paper for which the RTL code is open-source?
+### Area estimation
 
-Only if you have a very clear plan on how you want to extend the open-source with something new as the project deliverable. This will be approved on a case-by-case basis.
+```bash
+./synth/run_synth.sh                        # needs yosys and sv2v
+```
+
+See [`synth/README.md`](synth/README.md). Results in
+[`results/synth_results.md`](results/synth_results.md).
+
+---
+
+## Scope
+
+**Implemented.** One full BERT encoder layer in RTL: ICU, MRU/MWU, MMU with its
+PE array, on-chip memories, and the NVU — a 512-bit microprogrammed vector unit
+covering softmax, GELU, layer normalization, vector operations and piecewise-linear
+approximation. A custom ISA and compiler that generate the instruction stream and
+NVU microprograms. Four-tier verification, bit-exact against a bit-accurate
+software model.
+
+**Not implemented, simplified, or out of scope.**
+
+- Engines execute sequentially; the paper's inter-engine pipelining is not built.
+- The encoder program is unrolled — no hardware loops or branches.
+- External memory and scratchpads are simulation models, not DDR or banked BRAM.
+- Simulated at **16 processing elements and sequence length 16**, not the paper's
+  128 PEs; every paper-scale figure comes from the analytical model, not RTL.
+- The complete 12-layer BERT model, and the paper's published timing, power and
+  resource results, are not reproduced. **No synthesis to a device and no FPGA
+  target** — area figures are yosys technology-mapped estimates only.
+- Verification coverage is directed, not formal: no functional-coverage
+  instrumentation and no constrained-random regression.
+
+Known gaps are enumerated in
+[`reports/verification_report.md`](reports/verification_report.md) §7.
+
+---
+
+## Continuous integration
+
+`.gitlab-ci.yml` is present but **has never run successfully** — the project has
+no dedicated GitLab runner, so pipelines have no machine to execute on. It was
+configured early on the expectation that runner hardware would be available.
+
+The regression is run locally instead. `run_all.sh` is the substitute, and it is
+what every result in this repository was measured with.
+
+---
+
+## Contributions
+
+| Member | Area |
+|---|---|
+| Akshit Khatgarh | Software model, compiler and ISA, PWL table generation, analytical performance model |
+| Zohaib Saghir | NVU architecture, microprogram controller, PWL unit, top-level integration |
+| Nola (Jiayue) Yang | MMU, PE array, memory subsystem, area estimation |
+| Sean Hua | NVU compute sub-blocks, end-to-end bring-up, workload coordination |
+| Guneet Matharu | Verification: the four-tier regression, golden-model equivalence, defect reporting |
+
+Weekly progress and the milestone record are in
+[`reports/progress_log.md`](reports/progress_log.md) and
+[`reports/plan.md`](reports/plan.md).
