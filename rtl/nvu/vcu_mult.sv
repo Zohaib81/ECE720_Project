@@ -7,14 +7,6 @@
 // Tested by:   testing/unit/test_vcu_mult.py
 // Tools:       verilator, cocotb, gtkwave
 // =====================================================================
-//
-// Multiplies two W-bit signed vectors element-wise and the result keeps the full 2W-bit width
-//
-// Initial assumptions:
-// - 8 lanes
-// - 16-bit signed elements
-// - 1-cycle registered output
-// - synchronous active-low reset
 
 module vcu_mult 
     import npe_pkg::*;

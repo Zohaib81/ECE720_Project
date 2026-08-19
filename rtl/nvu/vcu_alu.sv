@@ -2,25 +2,11 @@
 // File:        rtl/nvu/vcu_alu.sv
 // Owner:       sean.hua
 // Purpose:     vector add/sub/saturating-add/compare/min/max across lanes
-// Depends on:  npe_pkg.sv later (Week 2: local params)
+// Depends on:  npe_pkg.sv
 // Integration: instanced inside rtl/nvu/vcu.sv (zsaghir)
 // Tested by:   testing/unit/test_vcu_alu.py (cocotb + verilator) - guneet
 // Tools:       verilator, cocotb, gtkwave
 // =====================================================================
-
-// One SIMD-style operation applies the same ALU operation across all lanes
-//
-// Initial assumptions:
-// - 8 lanes
-// - 16-bit signed elements
-// - 1-cycle registered output
-// - comparison outputs are 16-bit values: 1 for true, 0 for false
-// - synchronous active-low reset
-//
-// To-do:
-// - Replace opcodes with npe_pkg.sv
-// - Confirm signedness and compare output format with testbench/interface
-// - Extend to multi-precision support once shared package/interface is finalized
 
 module vcu_alu 
     import npe_pkg::*;
