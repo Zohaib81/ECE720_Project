@@ -1,5 +1,5 @@
 <!--
-File: docs/architecture_overview.md
+File: architecture_overview.md
 Owner: ALL — each writes their own section
 Purpose: high-level architecture; each member documents their module
 Depends on: -
@@ -92,4 +92,59 @@ model (`ext_mem_model.sv`) backs simulation.
 TODO.
 
 ## 5. Verification (guneet.matharu)
-TODO.
+Everything under `testing/` is a four-tier regression built on cocotb
+testbenches driven by Verilator, checked **bit-exact** (`atol = 0`) against the
+software golden models of §2. The whole rail runs from one command,
+`bash testing/scripts/run_all.sh`, in roughly four minutes, and is the source of
+every correctness result the team reports.
+
+**a) Software tier, and why it runs first**
+Every RTL tier compares RTL against the golden, and both sides read the **same**
+`.hex` approximation tables. No RTL test can therefore detect a table-quality
+defect, because both sides agree bit-exactly on a wrong value. The software tier
+closes that blind spot by checking the golden model and the **shipped** tables
+against float mathematics, and it runs first because the tiers below only carry
+meaning if it holds. 73 checks: akhatgar's `sw/sim/tests` suite plus
+`testing/sw/test_table_artifacts.py` over the three tables the RTL actually
+loads. This is what lets an accuracy statement mean more than "the RTL matches
+the golden", and it is how the rsqrt table defect was found, a segment carrying
+41% relative error while remaining internally consistent to every RTL test.
+
+**b) Unit tier**
+14 targets covering the MMU compute blocks (`adder_tree`, `mac`, `pe`), the NVU
+sub-blocks (`alu`, `mult`, `shift`, `reduce`, `permute`, `scu`), storage (`vrf`,
+`srf`), and the approximation and result-selection stages (`pwl`, `requant`,
+`vcu`). Two targets use flat SystemVerilog wrappers, `tb_pwl.sv` and `tb_vcu.sv`,
+because their DUTs expose ports through `interface` instances that VPI cannot
+reach into.
+
+**c) Integration tier**
+`mmu` drives matmul through the real MIB, MMU and MMEM fabric of §3 and is
+bit-exact on all four flag paths (plain, bias, transpose with scale, and `ACC_EN`
+K-tiling). `nvu` executes **real compiled microprograms** through MPC, VRF, VCU,
+SCU and LSU, and is bit-exact on all six functions (COPY, GELU, VADD, SOFTMAX,
+LAYERNORM, and LAYERNORM with residual). Harness beat widths are read from the
+DUT rather than hardcoded, so the tests follow `npe_pkg` sim sizing as it
+changes.
+
+**d) End-to-end**
+The compiled encoder program runs on `npe_top` until `HALT` and both output
+regions are compared element by element against `golden.npz`. At seq-16: 233
+instructions, **1,463,261 cycles**, `X1` and `X3` both 16 × 768 and bit-exact.
+Verified bit-exact at seq-32 as well, at 2,048,445 cycles. Measured against the
+analytical model of §2e the ratios are 1.078 and 1.118, so the model's error
+grows with sequence length rather than being a fixed offset.
+
+**e) What the rail has found**
+Twelve defects to date: ten in RTL, one in the reference model, and one in a
+shipped table. Three of the RTL defects share a shape worth naming, correct
+logic present but the wrong path selected, which every per-unit test passed and
+only a test of the combining stage exposed. Four further defects were found in
+the verification tier itself, two of which would otherwise have produced a false
+accuracy sign-off.
+
+> Coverage is **directed, not formal**. There is no functional-coverage
+> instrumentation and no constrained-random regression, so the rail proves the
+> paths it exercises and makes no claim about the ones it does not. Tier-by-tier
+> coverage, the full defect ledger, and the known gaps are in
+> [`reports/verification_report.md`](reports/verification_report.md).
