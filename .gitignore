@@ -30,3 +30,4 @@ synth/build/
 *WORKORDERS*
 NPE_REPO_MANUAL*
 testing/unit/*.hex
+results/*_preview.png

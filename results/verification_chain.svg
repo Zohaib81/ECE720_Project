@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1008 258" width="1008" height="258" font-family="Helvetica, Arial, sans-serif">
+  <!-- Verification accuracy chain, horizontal. Owner: guneet.matharu -->
+  <!-- Recolour: ink #14293f, body #3d4d5c, rule #b9c6d2, fill #f3f6f9, pass #1f6b39 -->
+  <!-- NOTE: XML comments may not contain a double hyphen anywhere inside. -->
+  <!-- Narrower viewBox on purpose: at a fixed poster width every unit maps to -->
+  <!-- more points, so the type renders larger without changing font sizes. -->
+
+  <!-- Tier 1 : software -->
+  <rect x="15" y="12" width="225" height="196" rx="8" fill="#f3f6f9" stroke="#b9c6d2" stroke-width="1.5"/>
+  <text x="35" y="44" font-size="20" font-weight="700" fill="#14293f">SOFTWARE</text>
+  <text x="35" y="67" font-size="14" fill="#3d4d5c">tables vs mathematics</text>
+  <text x="35" y="97" font-size="15" fill="#14293f">Approximation tables</text>
+  <text x="35" y="117" font-size="15" fill="#14293f">correct against <tspan font-style="italic">1/√x</tspan>,</text>
+  <text x="35" y="137" font-size="15" fill="#14293f"><tspan font-style="italic">exp</tspan>, <tspan font-style="italic">erf</tspan> — not merely</text>
+  <text x="35" y="157" font-size="15" fill="#14293f">self-consistent.</text>
+  <rect x="35" y="172" width="106" height="30" rx="15" fill="#e6f2ea" stroke="#1f6b39" stroke-width="1.2"/>
+  <text x="88" y="193" font-size="17" font-weight="700" fill="#1f6b39" text-anchor="middle">73 / 73</text>
+
+  <path d="M245 110 L263 110" stroke="#b9c6d2" stroke-width="2.5" fill="none"/>
+  <path d="M256 103 L265 110 L256 117" stroke="#b9c6d2" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+
+  <!-- Tier 2 : unit -->
+  <rect x="266" y="12" width="225" height="196" rx="8" fill="#f3f6f9" stroke="#b9c6d2" stroke-width="1.5"/>
+  <text x="286" y="44" font-size="20" font-weight="700" fill="#14293f">UNIT</text>
+  <text x="286" y="67" font-size="14" fill="#3d4d5c">14 modules vs golden</text>
+  <text x="286" y="97" font-size="15" fill="#14293f">Every compute and</text>
+  <text x="286" y="117" font-size="15" fill="#14293f">storage block is</text>
+  <text x="286" y="137" font-size="15" fill="#14293f">bit-exact: MMU, VCU,</text>
+  <text x="286" y="157" font-size="15" fill="#14293f">SCU, PWL, reg files.</text>
+  <rect x="286" y="172" width="106" height="30" rx="15" fill="#e6f2ea" stroke="#1f6b39" stroke-width="1.2"/>
+  <text x="339" y="193" font-size="17" font-weight="700" fill="#1f6b39" text-anchor="middle">14 / 14</text>
+
+  <path d="M496 110 L514 110" stroke="#b9c6d2" stroke-width="2.5" fill="none"/>
+  <path d="M507 103 L516 110 L507 117" stroke="#b9c6d2" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+
+  <!-- Tier 3 : integration -->
+  <rect x="517" y="12" width="225" height="196" rx="8" fill="#f3f6f9" stroke="#b9c6d2" stroke-width="1.5"/>
+  <text x="537" y="44" font-size="20" font-weight="700" fill="#14293f">INTEGRATION</text>
+  <text x="537" y="67" font-size="14" fill="#3d4d5c">real memory fabric</text>
+  <text x="537" y="97" font-size="15" fill="#14293f">MMU matmul across</text>
+  <text x="537" y="117" font-size="15" fill="#14293f">all four flag paths;</text>
+  <text x="537" y="137" font-size="15" fill="#14293f">all six NVU functions</text>
+  <text x="537" y="157" font-size="15" fill="#14293f">incl. softmax.</text>
+  <rect x="537" y="172" width="106" height="30" rx="15" fill="#e6f2ea" stroke="#1f6b39" stroke-width="1.2"/>
+  <text x="590" y="193" font-size="17" font-weight="700" fill="#1f6b39" text-anchor="middle">PASS</text>
+
+  <path d="M747 110 L765 110" stroke="#b9c6d2" stroke-width="2.5" fill="none"/>
+  <path d="M758 103 L767 110 L758 117" stroke="#b9c6d2" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+
+  <!-- Tier 4 : end to end -->
+  <rect x="768" y="12" width="225" height="196" rx="8" fill="#f3f6f9" stroke="#b9c6d2" stroke-width="2.5"/>
+  <text x="788" y="44" font-size="20" font-weight="700" fill="#14293f">END-TO-END</text>
+  <text x="788" y="67" font-size="14" fill="#3d4d5c">full encoder, npe_top</text>
+  <text x="788" y="97" font-size="15" fill="#14293f">seq-16 layer,</text>
+  <text x="788" y="117" font-size="15" fill="#14293f">233 instructions,</text>
+  <text x="788" y="137" font-size="15" font-weight="700" fill="#14293f">1,463,261 cycles</text>
+  <text x="788" y="157" font-size="15" fill="#14293f">X1 and X3 bit-exact.</text>
+  <rect x="788" y="172" width="106" height="30" rx="15" fill="#e6f2ea" stroke="#1f6b39" stroke-width="1.2"/>
+  <text x="841" y="193" font-size="17" font-weight="700" fill="#1f6b39" text-anchor="middle">PASS</text>
+
+  <!-- footer claim -->
+  <text x="15" y="230" font-size="14" fill="#3d4d5c">All comparisons <tspan font-weight="700" fill="#14293f">bit-exact (atol = 0)</tspan> against a bit-accurate fixed-point model, not within a tolerance.</text>
+  <text x="15" y="250" font-size="14" fill="#3d4d5c">Each stage is meaningful only if the one before it holds. Reproduced by <tspan font-family="Menlo, Consolas, monospace" fill="#14293f">run_all.sh</tspan> (~4 min).</text>
+</svg>
