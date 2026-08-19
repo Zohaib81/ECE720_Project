@@ -9,7 +9,8 @@
 \author{
 \IEEEauthorblockN{Akshit Khatgarh, Nola (Jiayue) Yang, Sean Hua, Guneet Matharu, Zohaib Saghir}\\
 \IEEEauthorblockA{Department of Electrical and Computer Engineering, University of Waterloo\\
-\{akhatgar, j782yang, s22hua, g2matharu, zsaghir\}@uwaterloo.ca}
+\{akhatgar, j782yang, s22hua, g2matharu, zsaghir\}@uwaterloo.ca\\
+Source code: \url{https://git.uwaterloo.ca/ece493-s26/projects/team-15}}
 }
 
 \maketitle
@@ -194,9 +195,9 @@ runs in four tiers in fixed order, reproducible with one command in about
 four minutes. A software tier (73 checks) validates the golden model, the
 compiler, and the \emph{shipped} approximation tables against float
 mathematics --- closing the blind spot in which RTL and golden, reading the
-same table ROMs, agree bit-exactly on a wrong value. A unit tier holds all
-fourteen compute and storage modules bit-exact against the matching golden
-functions. An integration tier drives the real memory fabric: the MMU across
+same table ROMs, agree bit-exactly on a wrong value. A unit tier holds
+fourteen targets across thirteen compute and storage modules bit-exact
+against the matching golden functions. An integration tier drives the real memory fabric: the MMU across
 all four flag paths, and the NVU across all six function paths through real
 microprograms (the five microprograms, with layer normalization exercised in
 both plain and fused-residual forms). The
@@ -277,10 +278,13 @@ than physical DDR and exact banked-BRAM implementations, and declared
 scratchpad capacities are simulation-generous rather than BRAM-budgeted;
 functional simulation runs at 16 PEs and sequence lengths 16 and 32, so
 all paper-scale performance figures are model output, not RTL measurement; one
-encoder layer, not the 12-layer model; and the paper's timing, power, and
-resource results are not reproduced --- synthesis for logic utilization is
-the first item of remaining work. Verification coverage is directed rather
-than formal, at one configuration.
+encoder layer, not the 12-layer model; and the paper's timing and power
+results are not reproduced. Area was estimated by yosys technology mapping of
+the MMU compute core at paper scale --- 2{,}048 DSP48E1, 373{,}335 LUT,
+104{,}448 FF, the DSP count matching the paper's 128\,PE $\times$ 16\,MAC
+configuration exactly --- but no Fmax was measured and the NVU core was not
+synthesized. Verification coverage is directed rather than formal, at one
+configuration.
 
 \section{Lessons}
 Four lessons we would carry to any similar project. Contracts before code:
@@ -303,8 +307,9 @@ end-to-end on a software-programmable overlay in which every nonlinearity
 runs on one shared PWL datapath, bit-exact against an independently
 validated reference, with the paper's design-space mechanism reproduced by a
 validated model. The extensibility claim was exercised directly with a
-26-segment SiLU table through unchanged machinery (Section VI). Remaining work is synthesis at paper scale for resource and
-timing comparison, a measured sequence-length sweep, and inter-engine
+26-segment SiLU table through unchanged machinery (Section VI). Remaining
+work is timing closure and NVU synthesis at paper scale, a measured
+sequence-length sweep, and inter-engine
 pipelining --- the one architectural gap our model already prices.
 
 \section*{Contributions}
