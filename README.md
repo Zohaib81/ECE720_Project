@@ -24,7 +24,7 @@ Final report: [`reports/final_report.pdf`](reports/final_report.pdf)
 
 | | Result |
 |---|---|
-| Full BERT encoder layer, seq-16, on `npe_top` | **bit-exact** vs the software golden — 233 instructions, **1,463,261 cycles** |
+| Full BERT encoder layer on `npe_top` | **bit-exact** vs the software golden at seq-16 and seq-32 — 233 instructions, **1,463,261 cycles** at seq-16 |
 | Regression, all four tiers | **PASS** — 73 software checks, 14/14 unit, integration, end-to-end |
 | Measured vs analytical model | **1.078** at seq-16, **1.118** at seq-32 |
 | Paper Figure 5 reproduction | mean deviation **−0.65 pp**, worst −1.92 pp |
@@ -152,8 +152,8 @@ software model.
 - Engines execute sequentially; the paper's inter-engine pipelining is not built.
 - The encoder program is unrolled — no hardware loops or branches.
 - External memory and scratchpads are simulation models, not DDR or banked BRAM.
-- Simulated at **16 processing elements and sequence length 16**, not the paper's
-  128 PEs; every paper-scale figure comes from the analytical model, not RTL.
+- Simulated at **16 processing elements and sequence lengths 16 and 32**, not the
+  paper's 128 PEs; every paper-scale figure comes from the analytical model, not RTL.
 - The complete 12-layer BERT model, and the paper's published timing, power and
   resource results, are not reproduced. **No synthesis to a device and no FPGA
   target** — area figures are yosys technology-mapped estimates only.
