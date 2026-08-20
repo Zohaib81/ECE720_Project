@@ -89,7 +89,12 @@ to MRU / MWU / MMU / NVU, halting on `OP_HALT`. A deterministic external-memory
 model (`ext_mem_model.sv`) backs simulation.
 
 ## 4. Nonlinear Vector Unit (zsaghir + sean.hua)
-TODO.
+
+The NVU is a 512-bit, microprogram-controlled vector engine used for GELU, softmax, layer normalization, vector addition, and data-copy operations. An NVU command from the ICU provides the opcode, flags, source/destination memory identifiers and base addresses, tensor dimensions, and an immediate field. `nvu_top.sv` latches this command context, while the Microprogram Controller (MPC) dispatches the corresponding routine from `nvu_prog.hex`.
+
+Each microprogram is encoded as 160-bit VLIW bundles containing one LSU slot, three VCU slots, and one SCU slot. The MPC also performs tensor/row/chunk iteration, generates 32-lane masks for partial vectors, initializes per-row scalar state, and computes address offsets for the LSU. The current bundle executor retires the slots in dependency-safe order (`load -> VCU0 -> VCU1 -> VCU2 -> SCU -> store`) rather than executing all five slots concurrently.
+
+The datapath uses a 32 × 512-bit VRF, a 16 × 64-bit SRF, three 32-lane VCU instances, and an LSU that moves contiguous 512-bit vectors between MMEM, NMEM, MIB, and the VRF. Vector operations include arithmetic, multiply/shift, reductions, comparison, permutation, and nonlinear approximation. GELU, exponential, and reciprocal-square-root operations share the same PWL datapath structure and select offline-generated coefficient tables (`gelu.hex`, `exp.hex`, and `rsqrt.hex`). The current implementation instantiates one PWL unit per 16-bit lane for each VCU, giving 32 PWL units per VCU and 96 total.
 
 ## 5. Verification (guneet.matharu)
 Everything under `testing/` is a four-tier regression built on cocotb

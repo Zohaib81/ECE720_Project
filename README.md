@@ -29,12 +29,18 @@ Final report: [`reports/final_report.pdf`](reports/final_report.pdf)
 | Measured vs analytical model | **1.078** at seq-16, **1.118** at seq-32 |
 | Paper Figure 5 reproduction | mean deviation **−0.65 pp**, worst −1.92 pp |
 | Paper Table 7 anchors (inferences/s, seq-64) | 73.86 vs paper 73.69 (16-bit); 135.52 vs 135.14 (8-bit) |
-| MMU compute core, yosys at paper scale | 2,048 DSP48E1 · 373,335 LUT · 104,448 FF |
+| NVU-512, Vivado post-synthesis | 112,399 LUT · 16,836 FF · 0 BRAM · 311 DSP |
+| 16-bit MMU, Vivado post-synthesis | 143,105 LUT · 6,491 FF · 0 BRAM · 1,811 DSP |
 
-Everything above is **RTL simulation and analytical modelling only**. No design
-was placed on a device; there is no Fmax or power measurement. RTL results are
-at 16 processing elements, not the paper's 128 — all paper-scale figures come
-from the performance model. See [Scope](#scope) below.
+Functional and performance results above come from RTL simulation and analytical
+modelling. The NVU and MMU area numbers are **Vivado 2025.2 post-synthesis**
+results targeting `xc7z100iffg900-2L`, with the NVU configured as a 512-bit,
+32-lane design and the MMU at the paper-scale 128 PEs × 16 MACs/PE. The two
+modules were synthesized independently; full-`npe_top` synthesis and physical
+implementation were not completed, so there is no whole-chip utilization, Fmax,
+or power measurement. RTL performance simulations still use 16 processing
+elements, and all paper-scale performance figures come from the analytical model.
+See [Scope](#scope) below.
 
 ---
 
@@ -142,9 +148,20 @@ seq-16 → 1,463,261 and seq-32 → 2,048,445, both bit-exact).
 
 ### Area estimation
 
+The repository keeps the yosys flow for open-source area estimates:
+
 ```bash
 ./synth/run_synth.sh                        # needs yosys and sv2v
 ```
+
+The reported final area numbers were obtained separately with **Vivado 2025.2**
+post-synthesis runs targeting `xc7z100iffg900-2L`. `nvu_top` and `mmu_top` were
+synthesized independently using the paper-scale configurations: a 512-bit NVU
+with 32 16-bit lanes, and a 128-PE MMU with 16 MACs per PE. The measured results
+are 112,399 LUT / 16,836 FF / 0 BRAM / 311 DSP for the NVU and 143,105 LUT /
+6,491 FF / 0 BRAM / 1,811 DSP for the MMU. Full-`npe_top` synthesis was attempted
+but did not complete in the available runtime, so no combined utilization or
+post-implementation timing result is reported.
 
 See [`synth/README.md`](synth/README.md). Results in
 [`results/synth_results.md`](results/synth_results.md).
@@ -167,9 +184,11 @@ software model.
 - External memory and scratchpads are simulation models, not DDR or banked BRAM.
 - Simulated at **16 processing elements and sequence lengths 16 and 32**, not the
   paper's 128 PEs; every paper-scale figure comes from the analytical model, not RTL.
-- The complete 12-layer BERT model, and the paper's published timing, power and
-  resource results, are not reproduced. **No synthesis to a device and no FPGA
-  target** — area figures are yosys technology-mapped estimates only.
+- The complete 12-layer BERT model, and the paper's published timing and power
+  results, are not reproduced. Module-level Vivado synthesis was completed for
+  `nvu_top` and `mmu_top` on `xc7z100iffg900-2L`, but full-`npe_top` synthesis and
+  physical implementation were not completed. Reported area values are therefore
+  standalone post-synthesis module utilization, not final whole-device results.
 - Verification coverage is directed, not formal: no functional-coverage
   instrumentation and no constrained-random regression.
 
