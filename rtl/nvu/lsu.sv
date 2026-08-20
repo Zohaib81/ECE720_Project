@@ -20,12 +20,6 @@
 //     LSU -> MIB
 //     LSU -> NMEM
 //
-// Notes:
-// - Data is packed VRWIDTH bits. Assuming lane packing/unpacking is handled outside the LSU
-// - This first version implements contiguous vector transfers only.
-// - Strided/indexed access and data permutation are left for later integration.
-// - LSU does not generate addresses in this version. Address sequencing is
-//   assumed to be handled by the memory/control fabric.
 // =====================================================================
 
 module lsu

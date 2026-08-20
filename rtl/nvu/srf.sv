@@ -14,7 +14,8 @@
 // - two combinational read ports
 // - one synchronous write port
 // - synchronous active-low reset
-
+//
+// =====================================================================
 
 module srf 
     import npe_pkg::*;

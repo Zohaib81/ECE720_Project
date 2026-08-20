@@ -69,7 +69,7 @@ supported environment.
 sudo apt-get install build-essential make verilator python3-venv python3-pip
 python3 -m venv ~/cocotb-env
 source ~/cocotb-env/bin/activate
-pip install "cocotb==1.9.2" numpy pytest
+pip install "cocotb==1.9.2" numpy pytest matplotlib
 ```
 
 | Tool | Version used | Note |
@@ -129,9 +129,22 @@ Builds are deterministic — two builds are byte-identical, enforced by
 ```bash
 python3 results/collect_results.py          # Figures 5 and 6, Table 7, measured vs model
 python3 results/make_fig5_comparison.py     # the Figure 5 comparison chart
+python3 results/make_report_figures.py      # the remaining report figures + LaTeX tables
 ```
 
-Outputs land in [`results/`](results/) as CSV, Markdown and SVG.
+Outputs land in [`results/`](results/) as CSV, Markdown, SVG, and (under
+[`results/report_figs/`](results/report_figs/)) the report's comparison
+figures as PDF/PNG: the Figure 6 reproduction (our model's inference-time
+curves with the paper's Table-7-derived anchor marked), the Table 7
+throughput comparison, and measured-vs-model cycles — plus paste-ready
+LaTeX table snippets. `collect_results.py` recomputes every model-side
+number from `sw/sim/perf_model.py` (geometry read from `sw/sim/config.py`,
+which a guard test keeps mirrored against `rtl/common/npe_pkg.sv`);
+`make_report_figures.py` recomputes the Table-7 anchors live the same way.
+Every value attributed to the paper is transcribed from its published
+figures and tables, and is marked as such where it appears. Measured cycle
+counts come from `testing/e2e` runs (`results/cycles_seq.csv` records them:
+seq-16 → 1,463,261 and seq-32 → 2,048,445, both bit-exact).
 
 ### Area estimation
 

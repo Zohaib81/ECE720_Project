@@ -23,7 +23,7 @@
   <!-- Tier 2 : unit -->
   <rect x="266" y="12" width="225" height="196" rx="8" fill="#f3f6f9" stroke="#b9c6d2" stroke-width="1.5"/>
   <text x="286" y="44" font-size="20" font-weight="700" fill="#14293f">UNIT</text>
-  <text x="286" y="67" font-size="14" fill="#3d4d5c">14 modules vs golden</text>
+  <text x="286" y="67" font-size="14" fill="#3d4d5c">14 targets vs golden</text>
   <text x="286" y="97" font-size="15" fill="#14293f">Every compute and</text>
   <text x="286" y="117" font-size="15" fill="#14293f">storage block is</text>
   <text x="286" y="137" font-size="15" fill="#14293f">bit-exact: MMU, VCU,</text>

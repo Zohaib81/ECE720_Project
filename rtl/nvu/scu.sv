@@ -37,6 +37,8 @@
 //   - start begins a new operation when busy == 0
 //   - done pulses high for one cycle when result is ready
 //   - SDIV asserts busy while division is in progress
+//
+// =====================================================================
 
 module scu 
     import npe_pkg::*;
